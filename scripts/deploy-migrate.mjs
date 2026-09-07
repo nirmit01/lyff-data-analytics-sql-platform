@@ -16,6 +16,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,14 +45,32 @@ try {
   });
   console.log("[deploy-migrate] Schema is up to date.");
 } catch {
+  // The message used to assert data loss as "the usual cause", which sent the
+  // reader looking for a dropped column when the real failure had been a
+  // schema that would not validate at all. Both are listed now, and the
+  // validation case is checked rather than guessed at.
+  const unresolved = ["DIRECT_URL", "DATABASE_URL"].filter(
+    (name) =>
+      readFileSync(join(root, "prisma", "schema.prisma"), "utf8").includes(`env("${name}")`) &&
+      (process.env[name] ?? "").trim() === "",
+  );
+
   console.error(
     "\n[deploy-migrate] Could not apply the schema.\n" +
       "\nThis build has been stopped on purpose: the running deployment is still\n" +
       "serving, and its database was not modified.\n" +
-      "\nThe usual cause is a change that would drop or narrow a column, which is\n" +
-      "refused rather than applied. Reconcile it deliberately against the hosted\n" +
-      "database before deploying again:\n" +
-      '\n  DATABASE_URL="postgresql://..." npx prisma db push\n',
+      (unresolved.length
+        ? `\nThe schema reads ${unresolved.join(" and ")}, which ${
+            unresolved.length > 1 ? "are" : "is"
+          } not set in this\nenvironment. Prisma refuses to validate a schema whose env() resolves to\nnothing, so define ${
+            unresolved.length > 1 ? "them" : "it"
+          } in the deployment's environment variables, or\nremove the line if this database does not need it.\n`
+        : "\nThe two usual causes are a schema that will not validate — most often an\n" +
+          "env() with nothing behind it — and a change that would drop or narrow a\n" +
+          "column, which is refused rather than applied. The Prisma output above\n" +
+          "says which. Reconcile it deliberately against the hosted database before\n" +
+          "deploying again:\n" +
+          '\n  DATABASE_URL="postgresql://..." npx prisma db push\n'),
   );
   process.exit(1);
 }

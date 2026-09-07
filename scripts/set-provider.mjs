@@ -15,9 +15,15 @@
  * used for migrations) — SQLite has no such concept. But `env("DIRECT_URL")`
  * throws if that variable is merely *absent*, regardless of which provider is
  * active, so a schema committed with the line present breaks every fresh
- * clone's SQLite setup even though nothing SQLite does touches it. This keeps
- * the line's presence tied to the provider, exactly like the provider value
- * itself, so `.env.example` never needs to define DIRECT_URL for local dev.
+ * clone's SQLite setup even though nothing SQLite does touches it.
+ *
+ * So the line is tied to DIRECT_URL ITSELF being set, not merely to the
+ * provider being postgresql. Tying it to the provider looked equivalent and was
+ * not: a hosted build has a postgres:// DATABASE_URL but need not define
+ * DIRECT_URL, and writing the line in that case produced a schema Prisma
+ * refuses to validate — failing the deploy on a variable nothing had asked the
+ * deployer to set. Without it Prisma simply uses DATABASE_URL for migrations
+ * too, which is correct, just less optimal against a pooler.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -29,6 +35,20 @@ const schemaPath = join(root, "prisma", "schema.prisma");
 
 export function providerFor(url = process.env.DATABASE_URL ?? "") {
   return /^postgres(ql)?:\/\//i.test(url) ? "postgresql" : "sqlite";
+}
+
+/**
+ * Only write `directUrl` when there is a DIRECT_URL for it to read.
+ *
+ * Postgres is necessary but not sufficient: the variable has to actually exist,
+ * or the schema references an env var that resolves to nothing and Prisma stops
+ * before it does anything at all.
+ */
+export function wantsDirectUrlFor(
+  url = process.env.DATABASE_URL ?? "",
+  direct = process.env.DIRECT_URL ?? "",
+) {
+  return providerFor(url) === "postgresql" && direct.trim() !== "";
 }
 
 const DATASOURCE_RE = /datasource\s+db\s*\{[^}]*\}/s;
@@ -45,7 +65,7 @@ export function syncProvider({ quiet = false } = {}) {
   if (!current) throw new Error("Could not find the datasource provider in schema.prisma");
 
   const hasDirectUrl = DIRECT_URL_LINE_RE.test(block);
-  const wantsDirectUrl = wanted === "postgresql";
+  const wantsDirectUrl = wantsDirectUrlFor();
 
   if (current === wanted && hasDirectUrl === wantsDirectUrl) {
     return { changed: false, provider: wanted };
