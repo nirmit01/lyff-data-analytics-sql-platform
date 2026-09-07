@@ -82,6 +82,33 @@ async function main() {
   console.log(`  numeric-graded: ${numericCount}`);
   console.log(`  self-graded:    ${ALL_QUESTIONS.length - sqlVerifiable - numericCount}`);
 
+  /**
+   * A dead practice database looks exactly like "every query returned nothing".
+   *
+   * `runUserQuery` reports failure the same way it reports an empty result, so
+   * an unreachable practice DB does not raise — it quietly grades every SQL
+   * question as self-marked and writes that. The damage is invisible: the seed
+   * succeeds, and SQL auto-grading is simply gone until someone notices.
+   *
+   * Some SQL questions failing is normal. ALL of them failing is not a fact
+   * about the questions, it is a fact about the connection, so refuse to write
+   * that. Set ALLOW_NO_SQL_GRADING=1 only when you genuinely intend it.
+   */
+  const sqlCandidates = ALL_QUESTIONS.filter(
+    (q) => q.category === "SQL" && q.solution && !answerKeys[q.id],
+  ).length;
+  if (sqlCandidates > 0 && sqlVerifiable === 0 && process.env.ALLOW_NO_SQL_GRADING !== "1") {
+    console.error(
+      `\nRefusing to seed: all ${sqlCandidates} SQL questions failed verification.\n` +
+        "\nThat is almost certainly the practice database being unreachable rather\n" +
+        "than every query being wrong. Writing this would silently downgrade every\n" +
+        "SQL question to self-graded and remove auto-grading from the app.\n" +
+        "\nCheck PRACTICE_DATABASE_URL, then run again. To proceed anyway:\n" +
+        "\n  ALLOW_NO_SQL_GRADING=1\n",
+    );
+    process.exit(1);
+  }
+
   console.log(`\nSeeding ${ALL_QUESTIONS.length} questions...`);
   let n = 0;
   for (const q of ALL_QUESTIONS) {

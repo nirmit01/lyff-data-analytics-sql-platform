@@ -23,7 +23,7 @@
     "smoke:isolation": "tsx scripts/isolation-smoke.ts",
     "presmoke:isolation": "node scripts/ensure-setup.mjs",
     "postinstall": "node scripts/postinstall.mjs",
-    "vercel-build": "node scripts/set-provider.mjs && prisma generate && node scripts/deploy-migrate.mjs && next build",
+    "vercel-build": "node scripts/set-provider.mjs && prisma generate && node scripts/deploy-migrate.mjs && node scripts/deploy-seed.mjs && next build",
     "provision:practice": "tsx scripts/provision-practice.ts",
     "smoke:security": "tsx scripts/security-smoke.ts",
     "presmoke:security": "node scripts/ensure-setup.mjs",
