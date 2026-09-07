@@ -27,8 +27,22 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const url = process.env.DATABASE_URL ?? "";
 if (!/^postgres(ql)?:\/\//i.test(url)) {
+  // Show the syntax for the shell actually being used. The bash form is a
+  // no-op in PowerShell — it does not set the variable and does not error
+  // loudly — so a Windows user following a bash example lands here with no
+  // idea why, having pasted a correct URL.
+  const powershell = process.platform === "win32";
+  const example = powershell
+    ? '  $env:DATABASE_URL = "postgresql://..."; npm run deploy:update\n' +
+      "\nand afterwards, to avoid pointing later commands at production:\n" +
+      "\n  Remove-Item Env:\\DATABASE_URL\n"
+    : '  DATABASE_URL="postgresql://..." npm run deploy:update\n';
+
   console.error(
-    '\nDATABASE_URL must be a postgres:// connection string.\n\n  DATABASE_URL="postgresql://..." npm run deploy:update\n',
+    "\nDATABASE_URL must be a postgres:// connection string." +
+      (url ? `\nGot: ${url.slice(0, 24)}${url.length > 24 ? "..." : ""}` : "\nIt is not set.") +
+      `\n\n${example}` +
+      "\nThe URL is in Vercel: Project -> Settings -> Environment Variables -> DATABASE_URL.\n",
   );
   process.exit(1);
 }
