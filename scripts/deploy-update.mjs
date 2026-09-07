@@ -62,8 +62,39 @@ step(1, "Pointing Prisma at Postgres");
 syncProvider();
 run("prisma", ["generate"]);
 
+/**
+ * Adding a UNIQUE constraint is refused by `db push` unless you accept the
+ * data-loss warnings — not because anything is dropped, but because Prisma
+ * cannot know whether existing rows already violate it, and finding out is the
+ * operator's job. That is the correct default for the build, which runs
+ * unattended; it is the wrong default here, where a human is watching and can
+ * decide. So it stays off unless asked for explicitly.
+ */
+const acceptWarnings = process.argv.includes("--accept-warnings");
+
 step(2, "Applying the schema (adds what is missing, never drops)");
-run("prisma", ["db", "push", "--skip-generate"]);
+try {
+  run("prisma", [
+    "db",
+    "push",
+    "--skip-generate",
+    ...(acceptWarnings ? ["--accept-data-loss"] : []),
+  ]);
+} catch (err) {
+  // Already opted in and it still failed: that is a real problem, so surface
+  // the original error rather than the advice below, which no longer applies.
+  if (acceptWarnings) throw err;
+  console.error(
+    "\nPrisma refused the change and printed its reason above.\n" +
+      "\nIf that reason is a UNIQUE constraint being ADDED, nothing is dropped —\n" +
+      "Prisma is warning that the constraint will fail if duplicate rows already\n" +
+      "exist. Check the tables it named, and if they are clean, re-run with:\n" +
+      "\n  npm run deploy:update -- --accept-warnings\n" +
+      "\nIf instead it names a column being dropped or narrowed, stop and\n" +
+      "reconcile that by hand — that flag would destroy those values.\n",
+  );
+  process.exit(1);
+}
 
 step(3, "Updating the Daily Practice question bank");
 run("tsx", ["prisma/seed.ts"]);

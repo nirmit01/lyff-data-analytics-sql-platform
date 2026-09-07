@@ -65,12 +65,17 @@ try {
           } not set in this\nenvironment. Prisma refuses to validate a schema whose env() resolves to\nnothing, so define ${
             unresolved.length > 1 ? "them" : "it"
           } in the deployment's environment variables, or\nremove the line if this database does not need it.\n`
-        : "\nThe two usual causes are a schema that will not validate — most often an\n" +
-          "env() with nothing behind it — and a change that would drop or narrow a\n" +
-          "column, which is refused rather than applied. The Prisma output above\n" +
-          "says which. Reconcile it deliberately against the hosted database before\n" +
-          "deploying again:\n" +
-          '\n  DATABASE_URL="postgresql://..." npx prisma db push\n'),
+        : "\nThe Prisma output above says which of these it is:\n" +
+          "\n1. A UNIQUE constraint being ADDED. Nothing is dropped — Prisma cannot\n" +
+          "   tell whether existing rows already violate it, so it refuses to guess.\n" +
+          "   Check the named tables for duplicates, then apply it deliberately:\n" +
+          "\n     npm run deploy:update -- --accept-warnings\n" +
+          "\n2. A column being dropped or narrowed. Do NOT use that flag; it would\n" +
+          "   destroy those values. Reconcile it by hand first.\n" +
+          "\n3. A schema that will not validate, usually an env() with nothing\n" +
+          "   behind it. Set the variable in this environment.\n" +
+          "\nOnce the hosted schema matches, this step becomes a no-op and the\n" +
+          "build proceeds normally.\n"),
   );
   process.exit(1);
 }
