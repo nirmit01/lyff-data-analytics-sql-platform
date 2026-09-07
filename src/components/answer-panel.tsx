@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { gradeNumericAction, gradeSqlAction, runSqlAction, type SqlRunResult } from "@/app/verify-actions";
+import {
+  gradeNumericAction,
+  gradeSqlAction,
+  practiceSampleAction,
+  runSqlAction,
+  type SampleTable,
+  type SqlRunResult,
+} from "@/app/verify-actions";
 import { Badge, Button } from "./ui";
 import { cn } from "@/lib/utils";
 
@@ -87,8 +94,20 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
   const [sql, setSql] = useState("");
   const [run, setRun] = useState<SqlRunResult | null>(null);
   const [grade, setGrade] = useState<Awaited<ReturnType<typeof gradeSqlAction>> | null>(null);
-  const [showSchema, setShowSchema] = useState(false);
+  // Open by default: you cannot write the query without knowing the tables, so
+  // hiding them behind a click just adds a step to every single question.
+  const [showSchema, setShowSchema] = useState(true);
+  const [samples, setSamples] = useState<SampleTable[] | null>(null);
+  const [loadingSamples, setLoadingSamples] = useState(false);
   const [pending, start] = useTransition();
+
+  function loadSamples() {
+    if (samples || loadingSamples) return;
+    setLoadingSamples(true);
+    practiceSampleAction()
+      .then(setSamples)
+      .finally(() => setLoadingSamples(false));
+  }
 
   const doRun = () =>
     start(async () => {
@@ -119,9 +138,62 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
       </div>
 
       {showSchema && schema && (
-        <pre className="max-h-56 overflow-auto rounded-md border border-border bg-secondary/40 p-3 text-[11px] leading-relaxed">
-          {schema}
-        </pre>
+        <div className="space-y-2">
+          <pre className="max-h-56 overflow-auto rounded-md border border-border bg-secondary/40 p-3 text-[11px] leading-relaxed">
+            {schema}
+          </pre>
+
+          {samples ? (
+            <div className="space-y-3">
+              {samples.map((s) => (
+                <div key={s.table}>
+                  <div className="mb-1 flex items-baseline gap-2">
+                    <span className="font-mono text-xs font-medium">{s.table}</span>
+                    <span className="text-[11px] text-muted-foreground">first {s.rows.length} rows</span>
+                  </div>
+                  <div className="overflow-x-auto rounded-md border border-border">
+                    <table className="w-full border-collapse text-[11px]">
+                      <thead className="bg-secondary">
+                        <tr>
+                          {s.columns.map((c) => (
+                            <th key={c} className="whitespace-nowrap px-2 py-1 text-left font-medium">
+                              {c}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {s.rows.map((row, i) => (
+                          <tr key={i} className="border-t border-border">
+                            {row.map((cell, j) => (
+                              <td key={j} className="whitespace-nowrap px-2 py-1 tabular-nums">
+                                {cell === null || cell === undefined ? (
+                                  <span className="text-muted-foreground">NULL</span>
+                                ) : cell instanceof Date ? (
+                                  cell.toISOString().slice(0, 10)
+                                ) : (
+                                  String(cell)
+                                )}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <button
+              onClick={loadSamples}
+              disabled={loadingSamples}
+              className="text-xs text-primary hover:underline disabled:opacity-60"
+            >
+              {loadingSamples ? "Loading sample rows…" : "Show sample rows from each table"}
+            </button>
+          )}
+        </div>
       )}
 
       <textarea

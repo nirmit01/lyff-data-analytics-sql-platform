@@ -1,5 +1,12 @@
 import { prisma } from "./db";
-import { CATEGORY_CAPS, type Category } from "@/data/types";
+import {
+  CATEGORY_CAPS,
+  CATEGORY_ORDER,
+  TRACKS,
+  TRACK_CATEGORIES,
+  type Category,
+  type Track,
+} from "@/data/types";
 import { coveragePct, readinessScore, rollUpMastery } from "./mastery";
 import { dateKey, loadMasteryMaps } from "./plan-service";
 
@@ -47,10 +54,76 @@ export async function categoryProgress(userId: string): Promise<CategoryProgress
     map.set(r.category, e);
   }
 
-  const order = ["DSA", "SQL", "Probability", "Statistics", "ML", "Python", "Guesstimate"];
+  const rank = (c: string) => {
+    const i = CATEGORY_ORDER.indexOf(c as Category);
+    return i === -1 ? CATEGORY_ORDER.length : i;
+  };
   return [...map.values()]
     .map(({ masterySum, ...e }) => ({ ...e, mastery: e.total ? Math.round(masterySum / e.total) : 0 }))
-    .sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category));
+    .sort((a, b) => rank(a.category) - rank(b.category));
+}
+
+export type TrackStats = {
+  track: Track;
+  categories: string[];
+  solved: number;
+  total: number;
+  attempted: number;
+  mastery: number;
+  attemptsToday: number;
+  secondsToday: number;
+  attemptsThisWeek: number;
+  secondsThisWeek: number;
+};
+
+/**
+ * Progress split by track, cumulative plus today and the last seven days.
+ *
+ * Categories belong to both tracks where the skill genuinely serves both, so
+ * these numbers are not meant to sum to the overall total — each track answers
+ * "how ready am I for THIS interview", which is the question being asked.
+ */
+export async function trackPerformance(userId: string): Promise<TrackStats[]> {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const weekAgo = new Date(startOfToday);
+  weekAgo.setDate(weekAgo.getDate() - 6);
+
+  const [categories, recent] = await Promise.all([
+    categoryProgress(userId),
+    prisma.attempt.findMany({
+      where: { userId, createdAt: { gte: weekAgo } },
+      select: { seconds: true, timed: true, createdAt: true, question: { select: { category: true } } },
+    }),
+  ]);
+
+  const byCategory = new Map(categories.map((c) => [c.category, c]));
+
+  return TRACKS.map((track) => {
+    const cats = TRACK_CATEGORIES[track];
+    const rows = cats.map((c) => byCategory.get(c)).filter((r): r is CategoryProgress => !!r);
+
+    const total = rows.reduce((s, r) => s + r.total, 0);
+    const attemptsIn = recent.filter((a) => cats.includes(a.question.category as Category));
+    const todayRows = attemptsIn.filter((a) => a.createdAt >= startOfToday);
+
+    return {
+      track,
+      categories: cats,
+      solved: rows.reduce((s, r) => s + r.solved, 0),
+      total,
+      attempted: rows.reduce((s, r) => s + r.attempted, 0),
+      // Weighted by how much material each category holds, so a 3-question
+      // category cannot swing the track's number as hard as a 200-question one.
+      mastery: total
+        ? Math.round(rows.reduce((s, r) => s + r.mastery * r.total, 0) / total)
+        : 0,
+      attemptsToday: todayRows.length,
+      secondsToday: todayRows.reduce((s, a) => s + (a.timed ? a.seconds : 0), 0),
+      attemptsThisWeek: attemptsIn.length,
+      secondsThisWeek: attemptsIn.reduce((s, a) => s + (a.timed ? a.seconds : 0), 0),
+    };
+  });
 }
 
 /** Consecutive days, ending today or yesterday, on which at least one attempt was logged. */

@@ -1,11 +1,16 @@
 /**
- * One command to make a hosted database ready.
+ * One command to make a hosted database ready — and to bring an existing one
+ * up to date.
  *
- * Replaces four manual steps that had to run in the right order with the right
- * environment: switch the Prisma provider, create the tables, seed the question
- * bank, then build the practice schema and its read-only role.
+ * Every step is idempotent: `db push` only applies what is missing, and both
+ * seeders upsert. So this is equally the first-deploy command and the
+ * after-a-schema-or-content-change command, which is the point — there is no
+ * separate migration path to remember or get wrong.
  *
  *   DATABASE_URL="postgresql://..." npm run deploy:prepare
+ *
+ * It never deletes: `db push` runs without --accept-data-loss, so a change that
+ * would drop a column fails loudly instead of taking user data with it.
  *
  * Ends by printing exactly what to paste into Vercel.
  */
@@ -38,24 +43,38 @@ function binScript(pkg) {
 const run = (pkg, args) =>
   execFileSync(process.execPath, [binScript(pkg), ...args], { cwd: root, stdio: "inherit" });
 
-const step = (n, label) => console.log(`\n[${n}/4] ${label}\n${"-".repeat(60)}`);
+const step = (n, label) => console.log(`\n[${n}/5] ${label}\n${"-".repeat(60)}`);
 
 step(1, "Pointing Prisma at Postgres");
 syncProvider();
 run("prisma", ["generate"]);
 
-step(2, "Creating the tables");
+step(2, "Applying the schema (adds what is missing, never drops)");
 run("prisma", ["db", "push", "--skip-generate"]);
 
-step(3, "Loading the question bank");
+step(3, "Loading the Daily Practice question bank");
 run("tsx", ["prisma/seed.ts"]);
 
-step(4, "Building the practice schema and its read-only role");
+step(4, "Loading the Deep Dive library");
+run("tsx", ["prisma/seed-deep-dive.ts"]);
+
+step(5, "Building the practice schema and its read-only role");
+if (!process.env.PRACTICE_ROLE_PASSWORD) {
+  console.log(
+    "Note: PRACTICE_ROLE_PASSWORD is not set, so a new one is generated and the\n" +
+      '"practice_ro" role\'s password is rotated. If this database is already\n' +
+      "deployed, update PRACTICE_DATABASE_URL in your host afterwards or SQL\n" +
+      "grading will stop working.\n" +
+      "\nTo update content without touching any of this, use:\n" +
+      "  npm run deploy:update\n",
+  );
+}
 run("tsx", ["scripts/provision-practice.ts"]);
 
 console.log(`
 ${"=".repeat(60)}
-Database is ready.
+Database is ready. Existing accounts, progress and attempts were not touched —
+nothing above deletes rows.
 
 Set these in Vercel (Project Settings -> Environment Variables), then redeploy:
 

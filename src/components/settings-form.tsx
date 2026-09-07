@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { resetProgressAction, saveSettingsAction } from "@/app/actions";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle } from "./ui";
+import { TopicPicker, type CategoryCount } from "./topic-picker";
 import { cn } from "@/lib/utils";
 
 const MINUTES = [90, 120, 150, 180];
@@ -17,20 +18,27 @@ const ROLES = ["Data Analyst", "Data Scientist", "Product Analyst", "Quant / Dat
 export function SettingsForm({
   initial,
   companies,
+  categoryCounts,
+  activeTrack,
 }: {
   initial: {
     dailyMinutes: number;
     difficultyMode: string;
     targetRole: string;
     targetCompanies: string[];
+    focusCategories: string[];
   };
   companies: { slug: string; name: string; bucket: string }[];
+  categoryCounts: CategoryCount[];
+  /** Which track these settings apply to — they are saved against it. */
+  activeTrack: string;
 }) {
   const router = useRouter();
   const [dailyMinutes, setDailyMinutes] = useState(initial.dailyMinutes);
   const [difficultyMode, setDifficultyMode] = useState(initial.difficultyMode);
   const [targetRole, setTargetRole] = useState(initial.targetRole);
   const [targets, setTargets] = useState<string[]>(initial.targetCompanies);
+  const [focus, setFocus] = useState<string[]>(initial.focusCategories);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -49,6 +57,7 @@ export function SettingsForm({
         difficultyMode,
         targetRole,
         targetCompanies: targets,
+        focusCategories: focus,
       });
       if (r.ok) {
         setMessage("Saved. Regenerate today's plan to apply the new budget and weighting.");
@@ -61,6 +70,24 @@ export function SettingsForm({
 
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Topics in your {activeTrack} plan</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <TopicPicker
+            selected={focus}
+            onChange={setFocus}
+            counts={categoryCounts}
+            emptyMeansAll={activeTrack !== "Custom"}
+          />
+          <p className="text-xs text-muted-foreground">
+            Only these are scheduled into Today&rsquo;s Plan. Everything else stays browsable from
+            the question banks and the Library.
+          </p>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle>Daily study time</CardTitle>

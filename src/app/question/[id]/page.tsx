@@ -184,6 +184,26 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
             </CardContent>
           </Card>
 
+          {q.deepDiveId && (
+            <Card>
+              <CardHeader>
+                <CardTitle>In the library</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2 text-sm">
+                <p className="text-muted-foreground">
+                  This question comes from the Library, where it sits alongside the
+                  concepts it tests and the full sourcing behind it.
+                </p>
+                <Link
+                  href={`/deep-dive/content/${q.deepDiveId}`}
+                  className="inline-block text-primary hover:underline"
+                >
+                  Open the library entry →
+                </Link>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <CardTitle>Source &amp; attribution</CardTitle>

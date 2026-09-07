@@ -27,10 +27,22 @@ export const CATEGORY_CLASS: Record<string, string> = {
   ML: "bg-emerald-500/15 text-emerald-400 border-emerald-500/25",
   Python: "bg-teal-500/15 text-teal-400 border-teal-500/25",
   Guesstimate: "bg-rose-500/15 text-rose-400 border-rose-500/25",
+  Excel: "bg-green-500/15 text-green-400 border-green-500/25",
+  "Power BI": "bg-yellow-500/15 text-yellow-400 border-yellow-500/25",
+  Tableau: "bg-blue-500/15 text-blue-400 border-blue-500/25",
+  "Root Cause": "bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/25",
+  Product: "bg-indigo-500/15 text-indigo-400 border-indigo-500/25",
+  "Business Analysis": "bg-purple-500/15 text-purple-400 border-purple-500/25",
+};
+
+const CATEGORY_SLUGS: Record<string, string> = {
+  "Power BI": "power-bi",
+  "Root Cause": "root-cause",
+  "Business Analysis": "business-analysis",
 };
 
 export function categorySlug(category: string) {
-  return category.toLowerCase();
+  return CATEGORY_SLUGS[category] ?? category.toLowerCase();
 }
 
 export const CATEGORY_FROM_SLUG: Record<string, string> = {
@@ -41,6 +53,24 @@ export const CATEGORY_FROM_SLUG: Record<string, string> = {
   ml: "ML",
   python: "Python",
   guesstimate: "Guesstimate",
+  excel: "Excel",
+  "power-bi": "Power BI",
+  tableau: "Tableau",
+  "root-cause": "Root Cause",
+  product: "Product",
+  "business-analysis": "Business Analysis",
+};
+
+/**
+ * Bank categories that were projected from the Deep Dive library, mapped to the
+ * library section they came from — so a bank page can offer "learn the concepts"
+ * rather than dead-ending on practice questions alone.
+ */
+export const DD_SECTION_FOR_CATEGORY: Record<string, string> = {
+  Excel: "excel",
+  "Power BI": "power-bi",
+  Tableau: "tableau",
+  "Root Cause": "root-cause",
 };
 
 export function formatSeconds(total: number) {

@@ -5,6 +5,43 @@ import type { SeedQuestion } from "./types";
  * All prompts are original restatements of classic interview problems.
  */
 
+/**
+ * Where a row came from. Rows without one are the classic interview problems
+ * this bank started with, restated in our own words.
+ *
+ * Deep links are only used where the exact page is known; otherwise the
+ * publication is named and its stable entry point is linked, rather than
+ * guessing at an article URL that may not exist.
+ */
+export type SourceKey = "gfg" | "gh" | "iq";
+
+export const SOURCE_BY_KEY: Record<
+  SourceKey,
+  { source: string; sourceUrl: string; sourceNote: string }
+> = {
+  gfg: {
+    source: "GeeksforGeeks",
+    sourceUrl: "https://www.geeksforgeeks.org",
+    sourceNote: "Recurring in the GeeksforGeeks probability and statistics interview lists.",
+  },
+  gh: {
+    source: "GitHub interview question collections",
+    sourceUrl: "https://github.com/mandipdevnath/Data-Analyst-Interview-Questions",
+    sourceNote: "Appears in public GitHub collections of data analyst interview questions.",
+  },
+  iq: {
+    source: "Interview Query",
+    sourceUrl: "https://www.interviewquery.com/questions",
+    sourceNote: "Recurring in Interview Query's data science question bank.",
+  },
+};
+
+const DEFAULT_SOURCE = {
+  source: "Community interview reports",
+  sourceUrl: "https://www.interviewquery.com/questions",
+  sourceNote: "Classic interview problem, restated in original wording for this app.",
+};
+
 type Row = [
   topic: string,
   title: string,
@@ -17,6 +54,7 @@ type Row = [
   prompt: string,
   solution: string,
   explanation: string,
+  src?: SourceKey,
 ];
 
 const ROWS: Row[] = [
@@ -283,10 +321,82 @@ const ROWS: Row[] = [
     "You tag 100 fish, release them, and later catch 150 of which 8 are tagged. Estimate the population.",
     "N is about (100 * 150) / 8 = 1875.",
     "Capture-recapture assumes mixing and no change between samples. Stating those assumptions matters more than the arithmetic."],
+
+  // ================= ADDED: gaps the original bank did not cover =================
+  ["prob-basics", "Inclusion-exclusion for three events", "Medium", 15, 72, 84, "amazon,google", "inclusion-exclusion,set algebra",
+    "Given three events, write the probability that at least one occurs, and explain why the three-way term is added back.",
+    "P(A or B or C) = P(A)+P(B)+P(C) - P(AB) - P(AC) - P(BC) + P(ABC). The triple overlap is removed three times by the pairwise terms after being added three times by the singles, so it must be added back once.",
+    "Interviewers use this to check whether you can reason about overlaps rather than recite the two-event formula. Draw the Venn diagram and count how many times each region is counted.",
+    "gfg"],
+  ["prob-basics", "Pairwise independence is not mutual independence", "Hard", 20, 58, 86, "google,de-shaw", "independence,counterexample",
+    "Give three events that are pairwise independent but not mutually independent.",
+    "Flip two fair coins. A = first is heads, B = second is heads, C = the two match. Each pair is independent, but A and B together force C, so P(ABC) = 1/4 while P(A)P(B)P(C) = 1/8.",
+    "The distinction matters whenever independence is assumed across many features at once. Pairwise checks cannot establish joint independence.",
+    "gfg"],
+  ["prob-conditional", "Churn model base rates", "Medium", 15, 90, 88, "amazon,flipkart,swiggy,uber", "Bayes,base rate,precision",
+    "A churn model flags 5% of users. It catches 80% of real churners, and 3% of non-churners are flagged. If 4% of users actually churn, what share of flagged users truly churn?",
+    "P(churn | flagged) = (0.8 * 0.04) / (0.8 * 0.04 + 0.03 * 0.96) = 0.032 / 0.0608 which is about 0.53.",
+    "The same Bayes arithmetic as the medical-test question, in the framing an analyst actually meets. Barely half of flagged users churn, which is exactly the conversation to have before anyone acts on the list.",
+    "iq"],
+  ["prob-conditional", "Probability one event happens before another", "Medium", 15, 70, 88, "de-shaw,jpmorgan,google", "race between events,conditioning",
+    "Two players alternately roll a die, the first to roll a six wins, and player A goes first. What is A's probability of winning?",
+    "p = 1/6 + (5/6)(5/6)p, so p = (1/6) / (1 - 25/36) = 6/11.",
+    "Setting up a self-referential equation by conditioning on the first round is the reusable move here, and it generalises to any race between repeated trials.",
+    "gh"],
+  ["prob-counting", "Balls into bins and hash collisions", "Medium", 15, 66, 86, "google,amazon,meta", "collisions,birthday bound,hashing",
+    "You hash n keys into m buckets uniformly at random. What is the expected number of colliding pairs, and roughly when does the first collision become likely?",
+    "Expected colliding pairs = C(n,2)/m. A collision becomes likely once n is around the square root of m, because the pair count grows with n squared.",
+    "This is the birthday problem wearing an engineering hat, and it explains why hash keyspaces must be far larger than the number of items you expect.",
+    "gh"],
+  ["prob-random-variables", "Chebyshev and Markov bounds", "Medium", 15, 62, 88, "de-shaw,morgan-stanley,google", "concentration,tail bounds",
+    "State Markov's and Chebyshev's inequalities, and bound the probability that a variable with mean 50 and standard deviation 5 exceeds 65.",
+    "Markov: P(X >= a) <= E[X]/a for non-negative X. Chebyshev: P(|X - mu| >= k*sigma) <= 1/k^2. Here 65 is three standard deviations above the mean, so the probability is at most 1/9, about 0.111.",
+    "These hold with no distributional assumption at all, which is exactly why interviewers reach for them when you have claimed normality without justification.",
+    "gfg"],
+  ["prob-random-variables", "Where Bernoulli variance is largest", "Easy", 10, 68, 80, "amazon,meta", "variance,Bernoulli,optimisation",
+    "For a Bernoulli variable with success probability p, at what p is the variance greatest, and why does that matter for sample sizing?",
+    "Variance is p(1-p), maximised at p = 0.5 where it equals 0.25.",
+    "Sample size formulas use p(1-p), so assuming p = 0.5 gives the most conservative (largest) required sample when the true rate is unknown.",
+    "iq"],
+  ["prob-distributions", "Merging and thinning Poisson streams", "Medium", 15, 64, 84, "uber,doordash,swiggy,amazon", "Poisson,superposition,thinning",
+    "Orders arrive as a Poisson process at 30 per hour. Two independent streams are merged, and 20% of orders are cancelled. What are the resulting rates?",
+    "Merging two independent Poisson streams gives a Poisson process at the sum of the rates. Thinning by an independent 20% leaves a Poisson process at 0.8 * 30 = 24 per hour.",
+    "Superposition and thinning are the two properties that make Poisson the default model for arrivals, and they come up constantly in marketplace and operations questions.",
+    "iq"],
+  ["prob-distributions", "Probability of at least k successes", "Medium", 15, 74, 82, "amazon,google,microsoft", "binomial tail,complement",
+    "A feature works for each user with probability 0.9, independently. Out of 10 users, what is the probability at least 9 succeed?",
+    "P(9) + P(10) = C(10,9)(0.9^9)(0.1) + 0.9^10 which is about 0.387 + 0.349 = 0.736.",
+    "Binomial tails are asked to see whether you enumerate the few relevant terms rather than reaching for a normal approximation at small n.",
+    "gfg"],
+  ["prob-distributions", "Hypergeometric versus binomial", "Medium", 15, 66, 84, "amazon,de-shaw", "hypergeometric,sampling without replacement",
+    "When does sampling without replacement need the hypergeometric distribution rather than the binomial, and when can you ignore the difference?",
+    "Use hypergeometric whenever draws deplete the pool. The binomial is an acceptable approximation once the sample is a small fraction of the population, conventionally under about 5%.",
+    "Analysts sample from finite tables constantly, and the finite-population correction is the detail that separates a careful answer from a sloppy one.",
+    "gh"],
+  ["prob-expectation", "Expected maximum of n uniforms", "Hard", 20, 56, 86, "de-shaw,jpmorgan,google", "order statistics,expectation",
+    "Draw n independent values uniformly from 0 to 1. What is the expected value of the largest?",
+    "n / (n + 1).",
+    "Order statistics appear whenever you reason about maxima — peak load, best-of-n retries, worst-case latency — and this is the cleanest case to know cold.",
+    "gh"],
+  ["prob-expectation", "Random walk return and drift", "Hard", 20, 54, 84, "de-shaw,morgan-stanley,jpmorgan", "random walk,recurrence,drift",
+    "A token starts at zero and moves plus or minus one with equal probability each step. Does it return to zero, and what changes if the up-step probability is 0.51?",
+    "The symmetric walk is recurrent: it returns to zero with probability one, though expected return time is infinite. With p = 0.51 the walk is transient and drifts upward without bound.",
+    "The jump from a fair walk to a slightly biased one changing the qualitative answer is the point of the question, not the arithmetic.",
+    "gh"],
+  ["prob-puzzles", "Estimating pi by simulation", "Medium", 15, 58, 82, "google,amazon,de-shaw", "Monte Carlo,simulation,convergence",
+    "Describe how to estimate pi by random sampling, and how the error shrinks as you draw more samples.",
+    "Sample points uniformly in the unit square, count the fraction inside the quarter circle, and multiply by four. The standard error shrinks like one over the square root of n, so a tenfold accuracy gain needs a hundredfold more samples.",
+    "The square-root convergence rate is the real lesson: it is why simulation is a fine estimator and a poor way to chase many decimal places.",
+    "gfg"],
+  ["prob-puzzles", "Benford's law on leading digits", "Medium", 15, 60, 80, "american-express,jpmorgan,deloitte,accenture", "Benford,fraud detection,log scale",
+    "Why do leading digits in many real datasets follow Benford's law, and how is it used to flag possible fraud?",
+    "Values spanning several orders of magnitude are roughly uniform on a log scale, which makes a leading digit d appear with probability log10(1 + 1/d) — about 30% for 1 and under 5% for 9. Fabricated figures tend to be too uniform, so a chi-square test against the Benford profile flags them.",
+    "This is a favourite in finance and audit analytics interviews because it tests whether you can connect a distributional fact to a business control.",
+    "gfg"],
 ];
 
 export const PROBABILITY_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
-  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation] = r;
+  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation, src] = r;
   return {
     id: `prob-${String(i + 1).padStart(3, "0")}`,
     category: "Probability",
@@ -294,9 +404,7 @@ export const PROBABILITY_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
     title,
     difficulty,
     estimatedMinutes: minutes,
-    source: "Community interview reports",
-    sourceUrl: "https://www.interviewquery.com/questions",
-    sourceNote: "Classic interview problem, restated in original wording for this app.",
+    ...(src ? SOURCE_BY_KEY[src] : DEFAULT_SOURCE),
     companyTags: companies ? companies.split(",") : [],
     frequencyScore: frequency,
     patternValue,

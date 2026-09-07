@@ -112,6 +112,7 @@ async function main() {
       assumptions: q.assumptions ?? null,
       industry: q.industry ?? null,
       year: q.year ?? null,
+      deepDiveId: q.deepDiveId ?? null,
     };
 
     await prisma.question.upsert({ where: { id: q.id }, create: { id: q.id, ...data }, update: data });

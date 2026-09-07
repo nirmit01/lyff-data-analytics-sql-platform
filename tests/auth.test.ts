@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   emailProblem,
   hashPassword,
@@ -6,6 +6,36 @@ import {
   passwordProblem,
   verifyPassword,
 } from "../src/lib/password";
+import { sendResetEmail } from "../src/lib/reset";
+
+describe("reset link exposure", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("hands the link back in local dev, where no mail provider is configured", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("RESEND_API_KEY", "");
+
+    const result = await sendResetEmail("someone@example.com", "a-token");
+    expect(result.delivered).toBe(false);
+    expect(result.devLink).toContain("/reset?token=a-token");
+  });
+
+  it("NEVER hands the link back in production, even with no mail provider", async () => {
+    // This is the guard that stops the forgot-password form handing anyone a
+    // working password reset for any address they can type.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("RESEND_API_KEY", "");
+
+    const result = await sendResetEmail("someone@example.com", "a-token");
+    expect(result.delivered).toBe(false);
+    expect(result.devLink).toBeUndefined();
+  });
+});
 
 describe("password hashing", () => {
   it("never stores the password itself", async () => {

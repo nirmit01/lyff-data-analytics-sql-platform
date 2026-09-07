@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUserPage } from "@/lib/auth";
 import { listContent, sectionFacets, sectionSummaries } from "@/lib/deep-dive-service";
-import { Badge, Meter } from "@/components/ui";
+import { Badge, EmptyState, Meter } from "@/components/ui";
 import { ContentList, FilterChips } from "@/components/deep-dive/content-list";
 import { ModeTabs, TopicRail } from "@/components/deep-dive/topic-rail";
 import { SECTION_BY_SLUG, DOMAIN_LABEL, DOMAINS, type Domain } from "@/data/deep-dive/types";
@@ -30,6 +30,46 @@ export default async function LearnPage({
   const withConcepts = sections.filter(
     (s) => s.conceptTotal > 0 && (!domain || s.domain === domain),
   );
+
+  // Switching domain drops `topic`, since a topic slug from one stream is not
+  // guaranteed to exist (or mean the same thing) in another.
+  const domainLink = (d?: Domain) => {
+    const p = new URLSearchParams();
+    if (d) p.set("domain", d);
+    return `/deep-dive/learn${p.toString() ? `?${p.toString()}` : ""}`;
+  };
+
+  const streamFilter = (
+    <div className="flex flex-wrap gap-1.5">
+      <FilterChips
+        label="Stream"
+        all={domainLink(undefined)}
+        allActive={!domain}
+        options={DOMAINS.map((d) => ({
+          label: DOMAIN_LABEL[d],
+          href: domainLink(d),
+          active: domain === d,
+        }))}
+      />
+    </div>
+  );
+
+  if (withConcepts.length === 0) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <div className="stat-label">{domain ? DOMAIN_LABEL[domain] : "Deep Dive"}</div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Learn</h1>
+        </div>
+        {streamFilter}
+        <EmptyState
+          title="No concepts here yet"
+          body={domain ? `${DOMAIN_LABEL[domain]} doesn't have any Learn content yet.` : undefined}
+        />
+      </div>
+    );
+  }
+
   const topic =
     sp.topic && SECTION_BY_SLUG[sp.topic] && withConcepts.some((s) => s.slug === sp.topic)
       ? sp.topic
@@ -62,6 +102,8 @@ export default async function LearnPage({
           people make. Then switch to Practice for the questions built on it.
         </p>
       </div>
+
+      {streamFilter}
 
       <ModeTabs mode="learn" topic={topic} domain={domain} />
 

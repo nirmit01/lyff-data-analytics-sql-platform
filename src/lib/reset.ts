@@ -82,15 +82,24 @@ export function resetUrl(token: string): string {
   return `${base.replace(/\/$/, "")}/reset?token=${encodeURIComponent(token)}`;
 }
 
+export type ResetDelivery = {
+  delivered: boolean;
+  /**
+   * The reset link, returned ONLY for local development with no mail provider
+   * configured. In production this is always undefined — handing the link to
+   * the browser there would let anyone reset anyone's password.
+   */
+  devLink?: string;
+};
+
 /**
  * Send the reset link.
  *
  * With RESEND_API_KEY set, this emails the user. Without it — local dev, or a
  * deployment that has not configured mail yet — the link is logged to the
- * server console instead of failing, so the flow stays testable. It never
- * returns the link to the browser, which would let anyone reset any account.
+ * server console instead of failing, so the flow stays testable.
  */
-export async function sendResetEmail(email: string, token: string): Promise<void> {
+export async function sendResetEmail(email: string, token: string): Promise<ResetDelivery> {
   const url = resetUrl(token);
   const apiKey = process.env.RESEND_API_KEY;
   const from = process.env.RESET_EMAIL_FROM ?? "LYFF <onboarding@resend.dev>";
@@ -99,7 +108,10 @@ export async function sendResetEmail(email: string, token: string): Promise<void
     console.warn(
       `[reset] RESEND_API_KEY is not set, so no email was sent.\n[reset] Link for ${email}: ${url}`,
     );
-    return;
+    // Two independent guards, because getting this wrong hands out account
+    // takeovers: it must be a non-production build AND have no mail configured.
+    const showable = process.env.NODE_ENV !== "production" && !apiKey;
+    return { delivered: false, devLink: showable ? url : undefined };
   }
 
   const res = await fetch("https://api.resend.com/emails", {
@@ -128,4 +140,6 @@ export async function sendResetEmail(email: string, token: string): Promise<void
     // response must look identical whether or not the address exists.
     console.error(`[reset] Resend rejected the send: ${res.status} ${await res.text()}`);
   }
+
+  return { delivered: res.ok };
 }

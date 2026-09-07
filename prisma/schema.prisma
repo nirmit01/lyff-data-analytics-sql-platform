@@ -105,6 +105,12 @@ model Question {
   industry    String?
   year        Int?
 
+  /// Set only on questions projected from the Deep Dive library (Excel, Power
+  /// BI, Tableau, Root Cause). Holds the DeepDiveContent id they came from, so
+  /// the question page can link back to the concepts and citations behind it,
+  /// and solving one can mark the library item done.
+  deepDiveId String? @unique
+
   companies QuestionCompany[]
   progress  UserProgress[]
   tasks     DailyTask[]
@@ -180,6 +186,20 @@ model UserSettings {
   targetRole      String   @default("Data Analyst")
   /// JSON array of company slugs.
   targetCompanies String   @default("[]")
+  /// JSON array of Category names the daily plan is allowed to draw from.
+  /// Empty means everything, which is what every existing account has.
+  focusCategories String   @default("[]")
+  /// Set once the account has picked its topics, so the welcome step is shown
+  /// exactly once rather than on every sign-in.
+  onboardedAt     DateTime?
+  /// Which track the app is currently showing. Each track keeps its own daily
+  /// plan, so switching does not discard the others.
+  activeTrack     String   @default("Data Analyst")
+  /// JSON: { "<track>": { "dailyMinutes": 150, "focusCategories": [...] } }.
+  /// Per-track overrides; anything absent falls back to the account-level
+  /// dailyMinutes and focusCategories above, which is what every existing
+  /// account has.
+  trackConfig     String   @default("{}")
   theme           String   @default("dark")
   startDate       DateTime @default(now())
   updatedAt       DateTime @updatedAt
@@ -217,11 +237,25 @@ model DailyPlan {
   targetMinutes  Int
   plannedMinutes Int
   status         String      @default("active") // active | completed
+  /// JSON array of question ids the user has regenerated away today. It grows
+  /// with each reroll so a question that scores highly — overdue for review and
+  /// previously failed — cannot keep reappearing every other press. Resets
+  /// naturally tomorrow, because tomorrow is a new plan row.
+  rerolledQuestionIds String  @default("[]")
   createdAt      DateTime    @default(now())
+  /// Which track this plan belongs to. Every track gets its own plan for the
+  /// same day, so switching tracks shows that track's work rather than
+  /// replacing what you were doing.
+  track          String      @default("Data Analyst")
   tasks          DailyTask[]
 
-  @@unique([userId, date])
-  @@unique([userId, dayNumber])
+  // One plan per track per day is the whole invariant. `dayNumber` is derived
+  // display data ("Day 12") computed from the account's start date, so it is
+  // not unique by nature — moving a start date, or any clock skew, makes two
+  // dates share a number — and constraining it only produced write failures
+  // that this table's real key already prevents.
+  @@unique([userId, date, track])
+  @@index([userId, track])
 }
 
 model DailyTask {

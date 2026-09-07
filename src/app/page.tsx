@@ -1,20 +1,40 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { Flame } from "lucide-react";
 import { getOrCreateTodayPlan } from "@/lib/plan-service";
 import { slotBreakdown, toTaskCards } from "@/lib/serialize";
-import { formatDuration, overview } from "@/lib/stats";
+import { formatDuration, overview, trackPerformance } from "@/lib/stats";
 import { getSettings } from "@/lib/db";
 import { Badge, Button, Card, CardContent, CardHeader, CardTitle, Meter, Stat } from "@/components/ui";
 import { CATEGORY_CLASS, DIFFICULTY_CLASS } from "@/lib/utils";
-import { requireUserPage } from "@/lib/auth";
+import { getCurrentUser, requireUserPage } from "@/lib/auth";
+import { Landing } from "@/components/landing";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  // Signed out, `/` is the public landing page rather than a bounce to sign-in:
+  // a visitor should be able to see what this is before being asked for an
+  // email address.
+  const visitor = await getCurrentUser();
+  if (!visitor) return <Landing />;
+
   const user = await requireUserPage("/");
-  const [plan, stats, settings] = await Promise.all([
+
+  /**
+   * Accounts that predate the welcome step have never chosen their topics, so
+   * they get the same one-time question rather than being stuck with whatever
+   * the scheduler assumes. Everything is preselected, so continuing is a single
+   * click; `/welcome` sends them straight back here once answered.
+   */
+  const existing = await getSettings(user.id);
+  if (!existing.onboardedAt) redirect("/welcome");
+
+  const [plan, stats, settings, tracks] = await Promise.all([
     getOrCreateTodayPlan(user.id),
     overview(user.id),
     getSettings(user.id),
+    trackPerformance(user.id),
   ]);
 
   const cards = toTaskCards(plan);
@@ -29,10 +49,18 @@ export default async function DashboardPage() {
       <div className="surface overflow-hidden">
         <div className="flex flex-wrap items-start justify-between gap-6 p-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-2xl">🔥</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Flame className="size-6 text-medium" />
               <span className="text-2xl font-semibold tracking-tight">Day {plan.dayNumber}</span>
-              <Badge className="ml-1">{settings.targetRole}</Badge>
+              <Badge className="ml-1 border-primary/30 bg-primary/10 text-primary">
+                {plan.track}
+              </Badge>
+              <Link
+                href="/tracks"
+                className="text-xs text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
+              >
+                Change what you&rsquo;re preparing for
+              </Link>
             </div>
             <p className="mt-2 text-sm text-muted-foreground">
               A {settings.dailyMinutes}-minute plan built for maximum interview value per minute —
@@ -157,6 +185,43 @@ export default async function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Track performance — today, against the cumulative picture */}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>Today by track</CardTitle>
+          <Link href="/review" className="text-xs text-primary hover:underline">
+            Weekly review →
+          </Link>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          {tracks.map((t) => (
+            <div key={t.track} className="rounded-md border border-border p-4">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-medium">{t.track}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {t.solved} / {t.total} solved
+                </span>
+              </div>
+              <Meter
+                value={t.mastery}
+                className="mt-2 h-1.5"
+                barClassName={t.mastery < 30 ? "bg-hard" : t.mastery < 60 ? "bg-medium" : "bg-easy"}
+              />
+              <p className="mt-2 text-xs text-muted-foreground">
+                {t.mastery}% mastery · today {t.attemptsToday} attempt
+                {t.attemptsToday === 1 ? "" : "s"} ({formatDuration(t.secondsToday)})
+              </p>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/*
+        The library bridge that used to sit here is gone. Its practice content
+        is now scheduled into the tracks themselves, so a second card pointing
+        at the same questions was duplication rather than a shortcut.
+      */}
 
       {/* Bank progress */}
       <Card>

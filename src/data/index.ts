@@ -6,9 +6,13 @@ import { ML_QUESTIONS } from "./ml";
 import { PYTHON_QUESTIONS } from "./python";
 import { GUESSTIMATE_QUESTIONS } from "./guesstimates";
 import { CATEGORY_CAPS, type Category, type SeedQuestion } from "./types";
-import { COMPANIES, SOURCES, TOPICS } from "./reference";
+import { COMPANIES, SOURCES, TOPICS as BANK_TOPICS } from "./reference";
+import { DEEP_DIVE_BANK_QUESTIONS, DEEP_DIVE_BANK_TOPICS } from "./deep-dive-bank";
 
-export { COMPANIES, SOURCES, TOPICS };
+/** The bank's own topics plus the ones the Deep Dive projection hangs off. */
+export const TOPICS = [...BANK_TOPICS, ...DEEP_DIVE_BANK_TOPICS];
+
+export { COMPANIES, SOURCES };
 export * from "./types";
 export { SQL_PRACTICE_SCHEMA } from "./sql";
 
@@ -20,6 +24,7 @@ export const ALL_QUESTIONS: SeedQuestion[] = [
   ...ML_QUESTIONS,
   ...PYTHON_QUESTIONS,
   ...GUESSTIMATE_QUESTIONS,
+  ...DEEP_DIVE_BANK_QUESTIONS,
 ];
 
 export const QUESTIONS_BY_CATEGORY = ALL_QUESTIONS.reduce<Record<string, SeedQuestion[]>>(

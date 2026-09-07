@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma } from "@/lib/db";
+import { prisma, getSettings } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import {
   applySwap,
@@ -14,6 +14,7 @@ import {
   startTask,
 } from "@/lib/plan-service";
 import type { Outcome } from "@/lib/mastery";
+import { CATEGORIES, TRACKS } from "@/data/types";
 
 function refresh() {
   revalidatePath("/");
@@ -154,7 +155,16 @@ export type SettingsInput = {
   difficultyMode: string;
   targetRole: string;
   targetCompanies: string[];
+  /** Categories the daily plan may draw from. Empty means everything. */
+  focusCategories: string[];
 };
+
+/** Keep only real category names, so a hand-crafted payload cannot inject junk. */
+function cleanCategories(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const valid = new Set<string>(CATEGORIES);
+  return [...new Set(input.filter((c): c is string => typeof c === "string" && valid.has(c)))];
+}
 
 export async function saveSettingsAction(input: SettingsInput): Promise<ActionResult> {
   try {
@@ -163,13 +173,31 @@ export async function saveSettingsAction(input: SettingsInput): Promise<ActionRe
       return { ok: false, error: "Daily study time must be 90, 120, 150 or 180 minutes." };
     }
     const user = await requireUser();
+    const current = await getSettings(user.id);
+    const track = current.activeTrack || "Data Analyst";
+    const categories = cleanCategories(input.focusCategories);
+
+    // Save against the track being edited. Writing only the account-level field
+    // meant a Custom user's choices were invisible to the planner, which then
+    // treated "no per-track list" as "no restriction" and scheduled the very
+    // topics they had just removed.
+    let config: Record<string, unknown> = {};
+    try {
+      config = JSON.parse(current.trackConfig || "{}");
+    } catch {
+      config = {};
+    }
+    config[track] = { dailyMinutes: input.dailyMinutes, focusCategories: categories };
+
     await prisma.userSettings.update({
       where: { userId: user.id },
       data: {
+        trackConfig: JSON.stringify(config),
         dailyMinutes: input.dailyMinutes,
         difficultyMode: input.difficultyMode,
         targetRole: input.targetRole,
         targetCompanies: JSON.stringify(input.targetCompanies),
+        focusCategories: JSON.stringify(categories),
       },
     });
     revalidatePath("/settings");
@@ -177,6 +205,88 @@ export async function saveSettingsAction(input: SettingsInput): Promise<ActionRe
     return { ok: true };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Could not save settings" };
+  }
+}
+
+/**
+ * Finish the welcome step: record the chosen topics and budget, and stamp
+ * `onboardedAt` so it is never shown again.
+ *
+ * Today's plan is discarded on the way out, because it was generated before the
+ * user said what they wanted in it.
+ */
+export async function completeOnboardingAction(input: {
+  focusCategories: string[];
+  dailyMinutes: number;
+  track?: string;
+}): Promise<ActionResult> {
+  try {
+    const allowedMinutes = [90, 120, 150, 180];
+    if (!allowedMinutes.includes(input.dailyMinutes)) {
+      return { ok: false, error: "Daily study time must be 90, 120, 150 or 180 minutes." };
+    }
+    const user = await requireUser();
+    const settings = await getSettings(user.id);
+    const track = (TRACKS as readonly string[]).includes(input.track ?? "")
+      ? input.track!
+      : settings.activeTrack || "Data Analyst";
+
+    // Store the choice against the track it was made for, so configuring one
+    // track does not silently reconfigure the other four.
+    let config: Record<string, unknown> = {};
+    try {
+      config = JSON.parse(settings.trackConfig || "{}");
+    } catch {
+      config = {};
+    }
+    config[track] = {
+      dailyMinutes: input.dailyMinutes,
+      focusCategories: cleanCategories(input.focusCategories),
+    };
+
+    await prisma.userSettings.update({
+      where: { userId: user.id },
+      data: {
+        activeTrack: track,
+        trackConfig: JSON.stringify(config),
+        // Kept in step so anything still reading the account-level values sees
+        // what the user just chose rather than a stale default.
+        dailyMinutes: input.dailyMinutes,
+        focusCategories: JSON.stringify(cleanCategories(input.focusCategories)),
+        onboardedAt: new Date(),
+      },
+    });
+    // Build the new plan here, with one writer, rather than deleting it and
+    // letting the dashboard and /today both race to regenerate it.
+    await regenerateTodayPlan(user.id);
+    revalidatePath("/");
+    revalidatePath("/today");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not save your choices" };
+  }
+}
+
+/**
+ * Switch which track the app is showing.
+ *
+ * Only the pointer moves: every track keeps its own plan, progress and history,
+ * so switching away and back returns you to exactly where you were.
+ */
+export async function setActiveTrackAction(track: string): Promise<ActionResult> {
+  try {
+    if (!(TRACKS as readonly string[]).includes(track)) {
+      return { ok: false, error: "That is not a track." };
+    }
+    const user = await requireUser();
+    await prisma.userSettings.update({
+      where: { userId: user.id },
+      data: { activeTrack: track },
+    });
+    refresh();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not switch track" };
   }
 }
 

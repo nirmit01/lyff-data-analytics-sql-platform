@@ -115,3 +115,24 @@ export async function practiceSchemaAction() {
   const { PRACTICE_DDL } = await import("@/lib/practice-db");
   return PRACTICE_DDL.trim();
 }
+
+export type SampleTable = { table: string; columns: string[]; rows: unknown[][] };
+
+/**
+ * A few real rows from each practice table.
+ *
+ * Writing a query against a bare CREATE TABLE is guesswork: the DDL cannot tell
+ * you whether `status` holds 'delivered' or 'DELIVERED', or what range the
+ * dates actually cover. Seeing four rows answers both instantly, which is why
+ * every serious SQL platform shows them beside the question.
+ */
+export async function practiceSampleAction(): Promise<SampleTable[]> {
+  await requireUser();
+  const tables = ["users", "products", "orders", "order_items", "events"];
+  const out: SampleTable[] = [];
+  for (const table of tables) {
+    const r = await runUserQuery(`SELECT * FROM ${table} LIMIT 4`);
+    if (r.ok) out.push({ table, columns: r.columns, rows: r.rows });
+  }
+  return out;
+}

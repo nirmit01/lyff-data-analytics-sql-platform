@@ -10,6 +10,7 @@ import {
   type SchedulerQuestion,
 } from "../src/lib/scheduler";
 import { ALL_QUESTIONS, TOPICS } from "../src/data";
+import { TRACK_CATEGORIES } from "../src/data/types";
 
 const topicWeight = new Map(TOPICS.map((t) => [t.slug, t.weight]));
 
@@ -38,12 +39,25 @@ function bank(overrides: Partial<SchedulerQuestion> = {}): SchedulerQuestion[] {
   }));
 }
 
+/**
+ * The day every test schedules against.
+ *
+ * Test data must build its dates from THIS, never from `Date.now()`: the
+ * scheduler compares review dates against `opts().today`, so a fixture anchored
+ * to the real clock silently stops meaning what it says once real time drifts
+ * past this date — which is exactly how the "due for review" case below came to
+ * assert a question that was, by the scheduler's calendar, still in the future.
+ */
+const TODAY = new Date("2026-08-25T09:00:00Z");
+const daysBeforeToday = (n: number) => new Date(TODAY.getTime() - n * 86_400_000);
+const daysAfterToday = (n: number) => new Date(TODAY.getTime() + n * 86_400_000);
+
 function opts(over: Partial<SchedulerOptions> = {}): SchedulerOptions {
   return {
     dailyMinutes: 150,
     difficultyMode: "balanced",
     targetCompanies: [],
-    today: new Date("2026-08-25T09:00:00Z"),
+    today: TODAY,
     patternMastery: {},
     topicMastery: {},
     ...over,
@@ -162,8 +176,8 @@ describe("plan composition", () => {
             status: "solved",
             masteryScore: 70,
             attemptCount: 1,
-            lastAttemptAt: new Date(Date.now() - 2 * 86_400_000),
-            nextReviewAt: new Date(Date.now() + 14 * 86_400_000),
+            lastAttemptAt: daysBeforeToday(2),
+            nextReviewAt: daysAfterToday(14),
           }
         : q,
     );
@@ -182,14 +196,161 @@ describe("plan composition", () => {
             masteryScore: 30,
             attemptCount: 2,
             failedCount: 1,
-            lastAttemptAt: new Date(Date.now() - 30 * 86_400_000),
-            nextReviewAt: new Date(Date.now() - 5 * 86_400_000),
+            lastAttemptAt: daysBeforeToday(30),
+            nextReviewAt: daysBeforeToday(5),
           }
         : q,
     );
     const plan = generatePlan(due, opts());
     const hasDue = plan.tasks.some((t) => t.reason.includes("due for review"));
     expect(hasDue).toBe(true);
+  });
+
+  it("gives the day two DSA questions and covers both tracks", () => {
+    const plan = generatePlan(bank(), opts());
+    const categories = plan.tasks.map((t) => t.question.category);
+
+    expect(categories.filter((c) => c === "DSA").length).toBeGreaterThanOrEqual(2);
+
+    // Data Analyst side
+    expect(categories.some((c) => c === "SQL")).toBe(true);
+    expect(
+      categories.some((c) => ["Excel", "Power BI", "Tableau"].includes(c)),
+      "no hands-on tool question",
+    ).toBe(true);
+    // Data Science side
+    expect(categories.some((c) => ["ML", "Python"].includes(c))).toBe(true);
+  });
+
+  it("never fills leftover minutes from a category the track does not cover", () => {
+    // Regression: leftover budget used to be spent from the whole bank, so a
+    // Custom track set to two topics could still be handed an ML or DSA
+    // question — the exact complaint that "custom gives questions from topics
+    // I did not select".
+    const picked = ["Business Analysis", "SQL"];
+    const plan = generatePlan(
+      bank(),
+      opts({ track: "Custom", customCategories: picked, minMinutes: 120 }),
+    );
+
+    expect(plan.tasks.length).toBeGreaterThan(0);
+    for (const t of plan.tasks) {
+      expect(picked, `${t.question.id} is outside the chosen topics`).toContain(
+        t.question.category,
+      );
+    }
+  });
+
+  it("keeps a Business Analyst day inside the Business Analyst track", () => {
+    const plan = generatePlan(bank(), opts({ track: "Business Analyst", minMinutes: 120 }));
+    const categories = plan.tasks.map((t) => t.question.category);
+
+    // The requirements material is the point of the track, so it must appear.
+    expect(categories.filter((c) => c === "Business Analysis").length).toBeGreaterThanOrEqual(1);
+    // And SQL, which every BA loop tests.
+    expect(categories).toContain("SQL");
+    // Nothing from a track this one does not cover.
+    for (const c of categories) {
+      expect(TRACK_CATEGORIES["Business Analyst"], `${c} is not a BA category`).toContain(c);
+    }
+  });
+
+  it("lands inside the 120-150 minute band", () => {
+    const plan = generatePlan(bank(), opts({ dailyMinutes: 150, minMinutes: 120 }));
+    expect(plan.totalMinutes).toBeLessThanOrEqual(150);
+    expect(plan.totalMinutes).toBeGreaterThanOrEqual(120);
+  });
+
+  it("balances difficulty instead of stacking one band", () => {
+    const plan = generatePlan(bank(), opts({ minMinutes: 120 }));
+    const n = plan.tasks.length;
+    const count = (d: string) => plan.tasks.filter((t) => t.question.difficulty === d).length;
+
+    // No single difficulty may swallow the day.
+    for (const d of ["Easy", "Medium", "Hard"]) {
+      expect(count(d), `${d} dominates the day`).toBeLessThan(n);
+    }
+    expect(count("Easy") + count("Medium") + count("Hard")).toBe(n);
+  });
+
+  it("produces a different plan when regenerated with a seed", () => {
+    const first = generatePlan(bank(), opts());
+    const regenerated = generatePlan(bank(), opts({ seed: 12345 }));
+
+    const a = first.tasks.map((t) => t.question.id);
+    const b = regenerated.tasks.map((t) => t.question.id);
+    expect(b).not.toEqual(a);
+
+    // Still a legal day, not just a shuffled one.
+    expect(regenerated.totalMinutes).toBeLessThanOrEqual(150);
+  });
+
+  it("replaces even a due-for-review question that was failed repeatedly", () => {
+    // The real report: two questions survived four regenerations because being
+    // overdue for review AND previously failed outscored everything else by
+    // more than the reshuffle could overcome.
+    const sticky = bank().map((q) =>
+      q.category === "SQL" || q.category === "Guesstimate"
+        ? {
+            ...q,
+            status: q.category === "SQL" ? "failed" : "needs_review",
+            masteryScore: 0,
+            attemptCount: 3,
+            failedCount: 4,
+            lastAttemptAt: daysBeforeToday(10),
+            nextReviewAt: daysBeforeToday(5),
+          }
+        : q,
+    );
+
+    const first = generatePlan(sticky, opts());
+    const stuck = first.tasks
+      .filter((t) => ["SQL", "Guesstimate"].includes(t.question.category))
+      .map((t) => t.question.id);
+    expect(stuck.length).toBeGreaterThan(0);
+
+    const again = generatePlan(
+      sticky,
+      opts({ seed: 99, excludeQuestionIds: first.tasks.map((t) => t.question.id) }),
+    );
+    for (const id of stuck) {
+      expect(again.tasks.map((t) => t.question.id), `${id} survived the regeneration`).not.toContain(id);
+    }
+  });
+
+  it("still fills a slot whose only candidates were in the replaced plan", () => {
+    // The penalty must not be a filter: excluding everything eligible would
+    // otherwise drop the slot from the day entirely.
+    const questions = bank();
+    const allIds = questions.map((q) => q.id);
+    const plan = generatePlan(questions, opts({ excludeQuestionIds: allIds }));
+    expect(plan.tasks.length).toBeGreaterThan(0);
+    expect(plan.totalMinutes).toBeLessThanOrEqual(150);
+  });
+
+  it("stays identical without a seed, so a plan does not reshuffle on reload", () => {
+    const a = generatePlan(bank(), opts()).tasks.map((t) => t.question.id);
+    const b = generatePlan(bank(), opts()).tasks.map((t) => t.question.id);
+    expect(a).toEqual(b);
+  });
+
+  it("carries unsolved questions forward, and drops them once solved", () => {
+    const questions = bank();
+    const pinned = questions.filter((q) => q.category === "SQL").slice(0, 2).map((q) => q.id);
+
+    const withCarryOver = generatePlan(questions, opts({ pinnedQuestionIds: pinned }));
+    for (const id of pinned) {
+      expect(withCarryOver.tasks.map((t) => t.question.id), `${id} was not carried over`).toContain(id);
+    }
+
+    // Once solved, the same pin must not come back.
+    const solved = questions.map((q) =>
+      pinned.includes(q.id) ? { ...q, status: "solved", masteryScore: 80, attemptCount: 1 } : q,
+    );
+    const after = generatePlan(solved, opts({ pinnedQuestionIds: pinned }));
+    for (const id of pinned) {
+      expect(after.tasks.map((t) => t.question.id)).not.toContain(id);
+    }
   });
 
   it("weights company-tagged questions up when a target is set", () => {

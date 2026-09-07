@@ -129,4 +129,37 @@ if (state !== "ready") {
   run("prisma", ["generate"]);
 }
 
+/**
+ * Is the Deep Dive library seeded? A separate check from `databaseState()`
+ * above: the two seeders were added months apart, so a database can easily
+ * have every Question row but zero DeepDiveContent rows (exactly what a
+ * `git pull` onto an existing local dev.db produces) — every Deep Dive page
+ * would then crash on an empty section list instead of merely looking empty.
+ */
+function deepDiveSeeded() {
+  if (!existsSync(dbPath)) return false;
+  try {
+    const { DatabaseSync } = require("node:sqlite");
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      const hasTable = db
+        .prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name='DeepDiveContent'")
+        .get().n;
+      if (!hasTable) return false;
+      return db.prepare("SELECT COUNT(*) AS n FROM DeepDiveContent").get().n > 0;
+    } finally {
+      db.close();
+    }
+  } catch {
+    return true; // Cannot introspect — do not force a reseed on every run.
+  }
+}
+
+if (!deepDiveSeeded()) {
+  console.log("The Deep Dive library has no content yet — seeding it...");
+  run("prisma", ["db", "push", "--skip-generate"]);
+  run("tsx", ["prisma/seed-deep-dive.ts"]);
+  didSomething = true;
+}
+
 if (didSomething) console.log("Setup complete.\n");

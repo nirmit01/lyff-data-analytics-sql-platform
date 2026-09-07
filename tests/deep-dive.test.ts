@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { ALL_DEEP_DIVE, validateDeepDive, contentReport } from "../src/data/deep-dive";
 import { ATTRIBUTABLE, SECTION_BY_SLUG, SECTIONS } from "../src/data/deep-dive/types";
 import { ALL_QUESTIONS, validateBank } from "../src/data";
+import { DEEP_DIVE_BANK_QUESTIONS } from "../src/data/deep-dive-bank";
 import { CATEGORIES, CATEGORY_CAPS } from "../src/data/types";
 
 /**
@@ -12,10 +13,14 @@ import { CATEGORIES, CATEGORY_CAPS } from "../src/data/types";
  * source that could name one, and nothing claims to be a real interview without
  * evidence.
  *
- * The second half is the regression guarantee: it asserts that adding Deep Dive
- * changed nothing about the Data Analyst bank that feeds Daily Practice. That
- * is the promise the whole design rests on, so it is worth testing directly
- * rather than trusting that separate tables are enough.
+ * The second half guards the boundary between the two systems. That boundary
+ * moved deliberately: the DATA-domain questions (Excel, Power BI, Tableau, Root
+ * Cause) are now PROJECTED into the bank by `deep-dive-bank.ts`, because those
+ * are core data analyst skills and being library-only meant the daily plan
+ * could never schedule them. What must still hold is that the projection is the
+ * only channel — Product and Consulting content stays out of Daily Practice,
+ * concepts stay out of it, and no Deep Dive item is ever hand-copied into
+ * `src/data/*`.
  */
 
 describe("Deep Dive content integrity", () => {
@@ -158,9 +163,19 @@ describe("Deep Dive is isolated from Daily Practice", () => {
     }
   });
 
-  it("leaves the Data Analyst bank unchanged in size and composition", () => {
-    // If a Deep Dive change ever leaked into src/data/*, these numbers move.
-    expect(ALL_QUESTIONS.length).toBe(588);
+  it("leaves the hand-authored bank untouched, and adds the rest only by projection", () => {
+    // The real invariant is that nothing from Deep Dive is hand-copied into
+    // src/data/*.ts: every question there carries no deepDiveId, and every
+    // question that has one came from the projection. The authored bank is free
+    // to grow as questions are written — it just may never shrink below what
+    // shipped, which would mean content was deleted rather than added.
+    const authored = ALL_QUESTIONS.filter((q) => !q.deepDiveId);
+    expect(authored.length).toBeGreaterThanOrEqual(588);
+
+    const projected = ALL_QUESTIONS.filter((q) => q.deepDiveId);
+    expect(projected.length).toBe(DEEP_DIVE_BANK_QUESTIONS.length);
+    expect(authored.length + projected.length).toBe(ALL_QUESTIONS.length);
+
     const { ok, counts } = validateBank();
     expect(ok).toBe(true);
     for (const cat of CATEGORIES) {
@@ -168,9 +183,40 @@ describe("Deep Dive is isolated from Daily Practice", () => {
     }
   });
 
-  it("does not add any category to the Daily Practice category list", () => {
-    // The scheduler's slot composition is driven by CATEGORIES. Deep Dive
-    // domains must never appear here.
+  it("projects only answerable items, from the domains that have a daily plan", () => {
+    // DATA and PRODUCT are schedulable; CONSULTING is a reference library and
+    // has no track of its own, so it must never reach the daily plan.
+    const byId = new Map(ALL_DEEP_DIVE.map((i) => [i.id, i]));
+    for (const q of DEEP_DIVE_BANK_QUESTIONS) {
+      const item = byId.get(q.deepDiveId!);
+      expect(item, `${q.id} does not trace back to a Deep Dive item`).toBeTruthy();
+      expect(["DATA", "PRODUCT"], `${q.id} came from ${item!.domain}`).toContain(item!.domain);
+      expect(
+        ["QUESTION", "CASE", "GUESSTIMATE"],
+        `${q.id} is a ${item!.contentType}`,
+      ).toContain(item!.contentType);
+    }
+  });
+
+  it("never schedules a concept — reading material is not timed practice", () => {
+    const projectedIds = new Set(DEEP_DIVE_BANK_QUESTIONS.map((q) => q.deepDiveId));
+    const concepts = ALL_DEEP_DIVE.filter(
+      (i) => i.contentType === "CONCEPT" && projectedIds.has(i.id),
+    );
+    expect(concepts.map((i) => i.id)).toEqual([]);
+  });
+
+  it("keeps Consulting content out of the Daily Practice bank", () => {
+    const projectedIds = new Set(DEEP_DIVE_BANK_QUESTIONS.map((q) => q.deepDiveId));
+    const leaked = ALL_DEEP_DIVE.filter(
+      (i) => i.domain === "CONSULTING" && projectedIds.has(i.id),
+    );
+    expect(leaked.map((i) => i.id)).toEqual([]);
+  });
+
+  it("adds exactly the tool, product and business analysis categories, and no others", () => {
+    // The scheduler's slot composition is driven by CATEGORIES, so this is the
+    // list that decides what a day can contain.
     expect([...CATEGORIES]).toEqual([
       "DSA",
       "SQL",
@@ -179,6 +225,12 @@ describe("Deep Dive is isolated from Daily Practice", () => {
       "ML",
       "Python",
       "Guesstimate",
+      "Excel",
+      "Power BI",
+      "Tableau",
+      "Root Cause",
+      "Product",
+      "Business Analysis",
     ]);
   });
 

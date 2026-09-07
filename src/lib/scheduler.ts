@@ -48,8 +48,38 @@ export type SchedulerOptions = {
   topicMastery: Record<string, number>;
   /** Category quota overrides, e.g. { DSA: 3, Guesstimate: 0 } */
   quotaOverrides?: Partial<Record<string, number>>;
-  /** Deterministic tie-breaking seed (day number works well). */
+  /**
+   * Varies tie-breaking so a regenerated plan differs from the one it replaced.
+   * Omitted for ordinary daily generation, which must stay deterministic.
+   */
   seed?: number;
+  /**
+   * The floor for the day. The scheduler keeps adding worthwhile questions until
+   * the plan is at least this long, then stops well before `dailyMinutes`.
+   */
+  minMinutes?: number;
+  /**
+   * Questions that must appear if they still fit — yesterday's unsolved work,
+   * which carries forward until it is actually solved.
+   */
+  pinnedQuestionIds?: string[];
+  /**
+   * Questions to push to the back of the queue: the plan the user just asked to
+   * replace. Pressing regenerate means "give me something else", and a question
+   * that is both overdue for review and repeatedly failed otherwise outscores
+   * everything by so much that it survives every reshuffle.
+   *
+   * This is a heavy penalty rather than a filter, so a slot with nothing else
+   * available still gets filled instead of being dropped from the day.
+   */
+  excludeQuestionIds?: string[];
+  /**
+   * Which track's day to build. Decides the slot structure; omitted means the
+   * historical default shape.
+   */
+  track?: string;
+  /** The categories a Custom track was built from. */
+  customCategories?: string[];
 };
 
 export type PlannedTask = {
@@ -71,16 +101,129 @@ export type GeneratedPlan = {
 /** Slot definition: a labelled bucket that draws from one or more categories. */
 export type Slot = { label: string; categories: string[] };
 
+/**
+ * The shape of a day, covering both tracks this app prepares you for.
+ *
+ * Data Analyst: SQL, the hands-on tools (Excel, Power BI, Tableau), statistics
+ * and probability, and the case-style reasoning slot.
+ * Data Science: two DSA questions and the ML/Python slot.
+ *
+ * Root Cause and Guesstimate share one slot because they are the same kind of
+ * work — decompose an ambiguous business question and defend the structure —
+ * and keeping them separate pushed the day past its time budget once DSA went
+ * back to two questions.
+ */
 export const DEFAULT_SLOTS: { slot: Slot; count: number }[] = [
-  { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
   { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
+  { slot: { label: "Excel/BI", categories: ["Excel", "Power BI", "Tableau"] }, count: 1 },
   { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
+  { slot: { label: "Case & Estimation", categories: ["Root Cause", "Guesstimate"] }, count: 1 },
   { slot: { label: "ML/Python", categories: ["ML", "Python"] }, count: 1 },
-  { slot: { label: "Guesstimate", categories: ["Guesstimate"] }, count: 1 },
+  { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
 ];
+
+/**
+ * The shape of a day for each track.
+ *
+ * These differ because the interviews differ: a data analyst is not asked to
+ * implement a trie, and a data scientist is not asked to build a Power BI
+ * model. Where a skill genuinely appears in several loops — SQL and statistics
+ * most of all — it appears in several tracks, which is correct rather than
+ * duplication.
+ *
+ * "Custom" has no fixed shape; its slots are derived from whatever categories
+ * the user picked. See `slotsForCategories`.
+ */
+export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
+  "Data Analyst": DEFAULT_SLOTS.filter((s) => s.slot.label !== "DSA").concat([
+    { slot: { label: "DSA", categories: ["DSA"] }, count: 1 },
+  ]),
+  "Data Science": [
+    { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
+    { slot: { label: "ML/Python", categories: ["ML", "Python"] }, count: 2 },
+    { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
+    { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
+  ],
+  "Product Management": [
+    { slot: { label: "Product Sense & Design", categories: ["Product"] }, count: 2 },
+    { slot: { label: "Metrics & Root Cause", categories: ["Root Cause"] }, count: 1 },
+    { slot: { label: "Estimation", categories: ["Guesstimate"] }, count: 1 },
+    { slot: { label: "Experimentation", categories: ["Statistics"] }, count: 1 },
+    { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
+  ],
+  // Requirements work leads, because that is the part of a BA loop no other
+  // track prepares you for. SQL and Excel stay because every BA is tested on
+  // them, and the reporting slot covers the BI tool the role actually uses.
+  "Business Analyst": [
+    { slot: { label: "Requirements & Process", categories: ["Business Analysis"] }, count: 2 },
+    { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
+    { slot: { label: "Excel", categories: ["Excel"] }, count: 1 },
+    { slot: { label: "Reporting & BI", categories: ["Power BI", "Tableau"] }, count: 1 },
+    { slot: { label: "Case & Root Cause", categories: ["Root Cause", "Statistics"] }, count: 1 },
+  ],
+};
+
+/**
+ * A day built from an arbitrary set of categories, for the Custom track.
+ *
+ * One slot per chosen category keeps the mix even; with only a couple of
+ * categories chosen, each gets more of the day so the budget still fills.
+ */
+export function slotsForCategories(categories: string[]): { slot: Slot; count: number }[] {
+  if (categories.length === 0) return DEFAULT_SLOTS;
+  const perCategory = categories.length <= 2 ? 3 : categories.length <= 4 ? 2 : 1;
+  return categories.map((c) => ({ slot: { label: c, categories: [c] }, count: perCategory }));
+}
+
+/**
+ * The difficulty mix a day aims for.
+ *
+ * Without this the scoring alone decides, and a day can come out entirely Easy
+ * (nothing stretches you) or entirely Hard (nothing finishes inside the
+ * budget). These are ceilings rather than exact quotas, so the scheduler still
+ * follows the priority score — it just cannot pile everything into one band.
+ */
+const DIFFICULTY_SHARE: Record<Difficulty, number> = { Easy: 0.45, Medium: 0.7, Hard: 0.35 };
+
+function difficultyCaps(slotCount: number): Record<Difficulty, number> {
+  return {
+    Easy: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Easy * slotCount)),
+    Medium: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Medium * slotCount)),
+    Hard: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Hard * slotCount)),
+  };
+}
+
+/**
+ * A small, stable score wobble so that regenerating a plan actually produces a
+ * different one.
+ *
+ * Without a seed this returns 0, which keeps generation fully deterministic —
+ * the daily plan must not reshuffle itself on every page load, and the tests
+ * depend on it. `regenerateTodayPlan` passes a fresh seed precisely because the
+ * user asked for something new.
+ */
+function jitter(seed: number | undefined, id: string): number {
+  if (!seed) return 0;
+  let h = seed >>> 0;
+  for (let i = 0; i < id.length; i++) {
+    h = Math.imul(h ^ id.charCodeAt(i), 16_777_619) >>> 0;
+  }
+  return ((h % 1000) / 1000) * 16;
+}
 
 /** Days before a solved question may reappear as a fresh (non-review) pick. */
 const REPEAT_COOLDOWN_DAYS = 21;
+
+/**
+ * Once a question reaches any of these statuses, the daily plan never offers
+ * it again — solving something should permanently free up its slot for
+ * material you have not done yet, rather than have it cycle back in every
+ * time its spaced-repetition review date arrives. (That review date is still
+ * computed and shown on the question's own page; it just no longer feeds
+ * today's plan.)
+ */
+const SOLVED_STATUSES = new Set(["solved", "solved_quickly", "solved_with_hint", "mastered"]);
+const isSolved = (q: { status: string }) => SOLVED_STATUSES.has(q.status);
 
 // --------------------------------------------------------------------------
 // Scoring
@@ -186,7 +329,11 @@ export function resolveSlots(
   opts: SchedulerOptions,
 ): { slots: Slot[]; notes: string[] } {
   const notes: string[] = [];
-  const plan: { slot: Slot; count: number }[] = DEFAULT_SLOTS.map((s) => ({
+  const shape =
+    opts.track === "Custom"
+      ? slotsForCategories(opts.customCategories ?? [])
+      : (opts.track && TRACK_SLOTS[opts.track]) || DEFAULT_SLOTS;
+  const plan: { slot: Slot; count: number }[] = shape.map((s) => ({
     slot: s.slot,
     count: s.count,
   }));
@@ -272,15 +419,78 @@ export function generatePlan(
   const usedPatterns = new Set<string>();
   let remaining = budget;
 
+  const caps = difficultyCaps(slots.length);
+  const takenByDifficulty: Record<Difficulty, number> = { Easy: 0, Medium: 0, Hard: 0 };
+
   const isDue = (q: SchedulerQuestion) =>
     !!q.nextReviewAt && q.nextReviewAt.getTime() <= opts.today.getTime();
 
+  const take = (q: SchedulerQuestion, slotLabel: string) => {
+    chosen.push({
+      question: q,
+      slot: slotLabel,
+      plannedMinutes: q.estimatedMinutes,
+      priority: Math.round(priorityScore(q, opts)),
+      reason: explain(q, opts),
+    });
+    usedIds.add(q.id);
+    if (q.pattern) usedPatterns.add(q.pattern);
+    takenByDifficulty[q.difficulty] += 1;
+    remaining -= q.estimatedMinutes;
+  };
+
+  /** Over its share of the day already? Then it has to be clearly better to win. */
+  const difficultyPenalty = (q: SchedulerQuestion) =>
+    takenByDifficulty[q.difficulty] >= caps[q.difficulty] ? 55 : 0;
+
+  /**
+   * Large enough to outrank any combination of priority, review boost and
+   * weakness, so "give me a different plan" is honoured — but still finite, so
+   * a slot whose only candidates were in the old plan is filled rather than
+   * skipped.
+   */
+  const justReplaced = new Set(opts.excludeQuestionIds ?? []);
+  const replacedPenalty = (q: SchedulerQuestion) => (justReplaced.has(q.id) ? 1000 : 0);
+
+  // ---- Phase 0: carry forward whatever is still unsolved ----
+  // Yesterday's unfinished work comes first, so a question you did not solve
+  // stays in front of you instead of being quietly replaced by a new one.
+  const slotFor = (q: SchedulerQuestion) =>
+    slots.find((s) => s.categories.includes(q.category))?.label ?? q.category;
+
+  if (opts.pinnedQuestionIds?.length) {
+    const pinned = opts.pinnedQuestionIds
+      .map((id) => questions.find((q) => q.id === id))
+      .filter((q): q is SchedulerQuestion => !!q && !isSolved(q));
+
+    for (const q of pinned) {
+      if (usedIds.has(q.id)) continue;
+      if (q.estimatedMinutes > remaining) {
+        notes.push(`Carried-over "${q.id}" did not fit today's remaining time.`);
+        continue;
+      }
+      take(q, slotFor(q));
+    }
+    if (chosen.length > 0) {
+      notes.push(
+        `${chosen.length} question${chosen.length === 1 ? "" : "s"} carried over from your last session, still unsolved.`,
+      );
+    }
+  }
+
   const poolFor = (slot: Slot) =>
-    questions.filter((q) => slot.categories.includes(q.category) && !usedIds.has(q.id));
+    questions.filter(
+      (q) => slot.categories.includes(q.category) && !usedIds.has(q.id) && !isSolved(q),
+    );
 
   // ---- Phase 1: fill every required slot, cheapest-feasible-aware ----
   for (let i = 0; i < slots.length; i++) {
     const slot = slots[i];
+    // A carried-over question already satisfies the slot it belongs to.
+    const alreadyFilled = chosen.filter((t) => t.slot === slot.label).length;
+    const neededForLabel = slots.filter((s) => s.label === slot.label).length;
+    if (alreadyFilled >= neededForLabel) continue;
+
     const pool = poolFor(slot);
     if (pool.length === 0) {
       notes.push(`No questions left for ${slot.label}.`);
@@ -310,61 +520,73 @@ export function generatePlan(
         let score = effectiveScore(q, opts);
         // Diversity: penalise repeating a pattern already covered today.
         if (q.pattern && usedPatterns.has(q.pattern) && !isDue(q)) score -= 45;
+        // Keep the day's easy/medium/hard mix inside its bands.
+        score -= difficultyPenalty(q);
+        score -= replacedPenalty(q);
         // Budget fit: mild nudge toward questions that actually use the slot.
         const ratio = q.estimatedMinutes / Math.max(1, fairShare);
         score += 10 * (1 - Math.min(1, Math.abs(1 - ratio)));
+        score += jitter(opts.seed, q.id);
         return { q, score };
       })
       .sort((a, b) => b.score - a.score || a.q.id.localeCompare(b.q.id));
 
-    const pick = ranked[0];
-    chosen.push({
-      question: pick.q,
-      slot: slot.label,
-      plannedMinutes: pick.q.estimatedMinutes,
-      priority: Math.round(priorityScore(pick.q, opts)),
-      reason: explain(pick.q, opts),
-    });
-    usedIds.add(pick.q.id);
-    if (pick.q.pattern) usedPatterns.add(pick.q.pattern);
-    remaining -= pick.q.estimatedMinutes;
+    take(ranked[0].q, slot.label);
   }
 
   // ---- Phase 2: spend leftover time on the highest-value affordable extras ----
   // Strictly bounded. The structured slots are the plan; this only mops up
   // leftover minutes, and never turns the day into a pile of cheap questions.
   const MAX_BONUS = 2;
+  const floor = Math.min(opts.minMinutes ?? 0, budget);
   let bonusAdded = 0;
-  while (remaining > 0 && bonusAdded < MAX_BONUS) {
+
+  /**
+   * Bonus questions come from the same categories the day was built from.
+   *
+   * Without this, leftover minutes were filled from the entire bank — so a
+   * Custom track set to "Business Analysis and SQL" could still be handed a
+   * machine learning question, which is exactly the thing a chosen track is
+   * supposed to prevent. The union of the resolved slots is the right bound:
+   * it is whatever this track legitimately covers today.
+   */
+  const allowedCategories = new Set(slots.flatMap((s) => s.categories));
+  while (remaining > 0) {
+    // Below the floor the day is too short to be worth sitting down for, so keep
+    // adding. Above it, only a couple of genuinely high-value extras.
+    const belowFloor = budget - remaining < floor;
+    if (!belowFloor && bonusAdded >= MAX_BONUS) break;
+
     const extras = questions
-      .filter((q) => !usedIds.has(q.id) && q.estimatedMinutes <= remaining)
+      .filter(
+        (q) =>
+          !usedIds.has(q.id) &&
+          !isSolved(q) &&
+          q.estimatedMinutes <= remaining &&
+          (allowedCategories.size === 0 || allowedCategories.has(q.category)),
+      )
       .map((q) => {
         let score = effectiveScore(q, opts);
         if (q.pattern && usedPatterns.has(q.pattern) && !isDue(q)) score -= 45;
+        score -= difficultyPenalty(q);
+        score -= replacedPenalty(q);
         // Keep the day varied: each question already taken from a category
         // makes another one from that category markedly less attractive.
         const already = chosen.filter((t) => t.question.category === q.category).length;
         score -= already * 22;
+        score += jitter(opts.seed, q.id);
         return { q, score };
       })
       .sort((a, b) => b.score - a.score || a.q.id.localeCompare(b.q.id));
 
     if (extras.length === 0) break;
     const best = extras[0];
-    // Do not add filler: require the extra to be genuinely worth the minutes.
-    if (best.score < 55) break;
-    bonusAdded++;
+    // Do not add filler: require the extra to be genuinely worth the minutes —
+    // unless the day has not yet reached its floor, where something beats nothing.
+    if (!belowFloor && best.score < 55) break;
+    if (!belowFloor) bonusAdded++;
 
-    chosen.push({
-      question: best.q,
-      slot: `${best.q.category} (bonus)`,
-      plannedMinutes: best.q.estimatedMinutes,
-      priority: Math.round(priorityScore(best.q, opts)),
-      reason: explain(best.q, opts),
-    });
-    usedIds.add(best.q.id);
-    if (best.q.pattern) usedPatterns.add(best.q.pattern);
-    remaining -= best.q.estimatedMinutes;
+    take(best.q, `${best.q.category} (bonus)`);
   }
 
   const ordered = orderForSession(chosen);
@@ -480,6 +702,7 @@ export function findSwapCandidates(
   const base = questions.filter(
     (q) =>
       !inPlan.has(q.id) &&
+      !isSolved(q) &&
       (categories.length === 0 || categories.includes(q.category)),
   );
 

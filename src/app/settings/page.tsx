@@ -6,9 +6,10 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const user = await requireUserPage("/settings");
-  const [settings, companies] = await Promise.all([
+  const [settings, companies, grouped] = await Promise.all([
     getSettings(user.id),
     prisma.company.findMany({ orderBy: [{ bucket: "asc" }, { name: "asc" }] }),
+    prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
   ]);
 
   return (
@@ -24,8 +25,11 @@ export default async function SettingsPage() {
           difficultyMode: settings.difficultyMode,
           targetRole: settings.targetRole,
           targetCompanies: JSON.parse(settings.targetCompanies || "[]"),
+          focusCategories: JSON.parse(settings.focusCategories || "[]"),
         }}
         companies={companies.map((c) => ({ slug: c.slug, name: c.name, bucket: c.bucket }))}
+        categoryCounts={grouped.map((g) => ({ category: g.category, total: g._count.category }))}
+        activeTrack={settings.activeTrack || "Data Analyst"}
       />
     </div>
   );

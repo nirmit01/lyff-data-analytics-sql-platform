@@ -28,8 +28,16 @@ import {
   createResetToken,
   sendResetEmail,
 } from "@/lib/reset";
+import { TRACKS } from "@/data/types";
 
-export type AuthState = { error?: string; notice?: string } | undefined;
+export type AuthState =
+  | {
+      error?: string;
+      notice?: string;
+      /** Local development only: the reset link, when no mail provider is set up. */
+      devLink?: string;
+    }
+  | undefined;
 
 /**
  * Deliberately vague on failure. Saying "no account with that email" would let
@@ -65,6 +73,11 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
   const existing = await prisma.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) return { error: "An account with that email already exists. Try signing in." };
 
+  // Carried from a landing-page track bar. Anything unrecognised is dropped and
+  // the account simply starts on the default track.
+  const requested = String(formData.get("track") ?? "");
+  const track = (TRACKS as readonly string[]).includes(requested) ? requested : undefined;
+
   const user = await prisma.user.create({
     data: {
       email,
@@ -72,12 +85,13 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
       passwordHash: await hashPassword(password),
       // Give every new account its own settings row immediately, so nothing
       // downstream has to cope with a half-initialised user.
-      settings: { create: {} },
+      settings: { create: track ? { activeTrack: track } : {} },
     },
   });
 
   await createSession(user.id);
-  redirect("/");
+  // New accounts pick their topics before they are handed a plan.
+  redirect("/welcome");
 }
 
 /** Only same-site paths, so `next` cannot be used as an open redirect. */
@@ -161,7 +175,11 @@ export async function requestResetAction(_prev: AuthState, formData: FormData): 
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
   if (user) {
     const token = await createResetToken(user.id);
-    await sendResetEmail(user.email, token);
+    const delivery = await sendResetEmail(user.email, token);
+    // Only ever populated on a local build with no mail provider; see
+    // sendResetEmail for the guards. In production this stays undefined, so the
+    // response is identical whether or not the address is registered.
+    if (delivery.devLink) return { ...SENT, devLink: delivery.devLink };
   }
 
   return SENT;

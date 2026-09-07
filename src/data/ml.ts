@@ -2,6 +2,31 @@ import type { SeedQuestion } from "./types";
 
 /** Machine Learning bank (cap: 120, shares the daily ML/Python slot with Python). */
 
+/**
+ * Where a row came from. Rows without one are standard concepts credited to the
+ * scikit-learn user guide, as the whole bank was originally.
+ */
+type SourceKey = "mlops" | "mlgh";
+
+const SOURCE_BY_KEY: Record<SourceKey, { source: string; sourceUrl: string; sourceNote: string }> = {
+  mlops: {
+    source: "MLOps interview collections",
+    sourceUrl: "https://github.com/SepidehHosseinian/MLOPs-Interview-Questions",
+    sourceNote: "Recurring in public GitHub collections of MLOps interview questions.",
+  },
+  mlgh: {
+    source: "ML interview collections",
+    sourceUrl: "https://github.com/khanhnamle1994/cracking-the-data-science-interview",
+    sourceNote: "Recurring in public GitHub collections of ML and system-design interview questions.",
+  },
+};
+
+const DEFAULT_SOURCE = {
+  source: "scikit-learn docs",
+  sourceUrl: "https://scikit-learn.org/stable/user_guide.html",
+  sourceNote: "Standard interview concept; wording and worked answer are original to this app.",
+};
+
 type Row = [
   topic: string,
   title: string,
@@ -14,6 +39,7 @@ type Row = [
   prompt: string,
   solution: string,
   explanation: string,
+  src?: SourceKey,
 ];
 
 const ROWS: Row[] = [
@@ -284,10 +310,101 @@ const ROWS: Row[] = [
     "How would you check whether a credit model treats groups unfairly?",
     "Compare approval rates, false positive and false negative rates, and calibration across protected groups. Recognise that demographic parity, equalised odds, and calibration cannot generally all hold at once, so the business must choose which definition applies.",
     "The impossibility result is the key technical point. Also note that removing the protected attribute does not remove the bias, since proxies remain."],
+
+  // ================= ML SYSTEM DESIGN =================
+  ["ml-system-design", "Design a recommendation system end to end", "Hard", 30, 95, 96, "amazon,meta,netflix,spotify,flipkart", "candidate generation,ranking,serving,feedback loop",
+    "Design the recommendation system for a video app's home feed, from problem framing to serving.",
+    "Frame the objective and pick a proxy metric. Then two stages: candidate generation to cut millions of items to hundreds cheaply (collaborative filtering or embedding retrieval), and a heavier ranking model over that shortlist. Serve with precomputed embeddings and an approximate nearest-neighbour index; log impressions and interactions to retrain.",
+    "The two-stage split is the answer interviewers are listening for — it is what makes the latency budget achievable. Say which metric you optimise and how you would guard against a feedback loop that only ever shows what was already popular.",
+    "mlgh"],
+  ["ml-system-design", "Framing a vague business problem as ML", "Hard", 25, 94, 95, "amazon,google,meta,uber", "problem framing,label definition,baseline",
+    "You are asked to \"use ML to reduce customer churn\". What do you establish before writing any model code?",
+    "Define churn precisely with a horizon, decide the prediction unit and the point in time features are known, confirm labels can be built from history without leakage, agree the action the prediction triggers, and set a non-ML baseline to beat.",
+    "The strongest answers spend most of their time here rather than on model choice. A model that predicts churn nobody can act on is worthless regardless of AUC.",
+    "mlgh"],
+  ["ml-system-design", "Training and serving skew", "Hard", 25, 90, 94, "google,meta,uber,doordash", "training-serving skew,feature store,consistency",
+    "Your offline model scores well but performs badly in production. What do you check first?",
+    "Training-serving skew: features computed differently in the two paths, features that were not actually available at prediction time, and a training distribution that no longer matches live traffic. Fix by sharing one feature definition between paths, ideally a feature store, and logging served features to compare against training ones.",
+    "This is the single most common production failure in ML and a favourite interview probe, because it separates people who have shipped a model from people who have only trained one.",
+    "mlops"],
+  ["ml-system-design", "Latency budget for a ranking model", "Medium", 20, 84, 90, "meta,netflix,uber,amazon", "latency,caching,model size",
+    "Ranking must return in under 100ms. How does that constrain your design?",
+    "It rules out large models over large candidate sets. Cut the candidate set first, precompute and cache embeddings and user features, quantise or distil the model, and batch where possible. Measure at the tail — p99, not the mean.",
+    "Interviewers want to hear the tail latency point. A mean of 40ms with a p99 of 900ms is a bad user experience for the people who matter most.",
+    "mlgh"],
+  ["ml-system-design", "Choosing an offline metric that matches the business", "Medium", 20, 90, 92, "amazon,meta,google,spotify", "metric selection,proxy metric,online offline gap",
+    "Your offline metric improves but the online A/B test is flat. What went wrong?",
+    "The offline metric is a proxy and the proxy diverged: the evaluation set is not representative of live traffic, the metric ignores position or exposure bias, or the improvement is real but too small to move the business metric. Reconcile by evaluating on logged production traffic and checking the metric correlates with the online one historically.",
+    "Say plainly that offline metrics are only trusted to the extent they have predicted online results before — that is the mature answer.",
+    "mlgh"],
+
+  // ================= MLOPS AND PRODUCTION =================
+  ["ml-production", "Detecting and handling model drift", "Hard", 25, 94, 94, "amazon,google,uber,stripe,jpmorgan", "data drift,concept drift,monitoring,retraining",
+    "How do you know a deployed model has gone stale, and what do you do about it?",
+    "Monitor input distributions for data drift and the relationship between inputs and outcome for concept drift, alongside live metrics once labels arrive. Alert on distribution distance and on a drop in performance against a holdout. Respond with scheduled or triggered retraining, and keep the previous model to roll back to.",
+    "Distinguish data drift from concept drift: the first can be harmless, the second always degrades the model. Label delay is the practical complication worth naming.",
+    "mlops"],
+  ["ml-production", "Shadow deployment and canary release", "Medium", 20, 88, 92, "amazon,meta,stripe,uber", "shadow mode,canary,rollout,rollback",
+    "How do you release a new model version without risking the product?",
+    "Run it in shadow first — serving live traffic but discarding its predictions — to compare against the incumbent on real inputs. Then canary a small share of traffic, watch guardrail metrics, and ramp gradually with an automatic rollback trigger.",
+    "Shadow mode catches serving bugs and skew before any user is affected; the canary catches the business impact the offline metric missed.",
+    "mlops"],
+  ["ml-production", "What a feature store is for", "Medium", 20, 84, 90, "uber,doordash,stripe,amazon", "feature store,point-in-time,reuse",
+    "Why would a team adopt a feature store?",
+    "So training and serving read the same feature definitions, so features can be reused across models instead of reimplemented, and so historical features can be fetched point-in-time correctly to avoid leakage.",
+    "The point-in-time correctness argument is the one that shows real experience. Reuse is nice; leakage prevention is what saves the model.",
+    "mlops"],
+  ["ml-production", "Reproducibility of a model run", "Medium", 20, 82, 90, "google,amazon,jpmorgan", "versioning,lineage,experiment tracking",
+    "A model in production behaves oddly and you must reproduce how it was built. What must have been recorded?",
+    "The exact training data snapshot or query, the code commit, the feature definitions, hyperparameters, random seeds, environment and library versions, and the resulting artefact — tied together by an experiment-tracking run id.",
+    "Naming data versioning as well as code versioning is the differentiator. Most people say Git and stop there, which reproduces nothing.",
+    "mlops"],
+  ["ml-production", "Retraining cadence", "Medium", 20, 80, 88, "amazon,uber,spotify,swiggy", "retraining,triggers,cost",
+    "How often should a production model be retrained?",
+    "As often as the data changes enough to matter and no more. Either on a schedule sized to observed drift, or triggered when a drift or performance threshold is crossed. Weigh retraining cost and the risk of churn in predictions against the gain.",
+    "\"Continuously\" is a weak answer. Tying cadence to measured drift, and mentioning that unnecessary retraining destabilises downstream consumers, is the strong one.",
+    "mlops"],
+  ["ml-production", "Monitoring a model with delayed labels", "Hard", 25, 86, 92, "stripe,jpmorgan,american-express,amazon", "delayed labels,proxy monitoring,fraud",
+    "Fraud labels arrive weeks later through chargebacks. How do you monitor the model in the meantime?",
+    "Monitor what is available immediately: input distributions, the score distribution, approval and decline rates, and segment-level rates. Use early proxies where they exist, and reconcile against true performance once labels land.",
+    "This is the realistic version of the monitoring question, and it is common wherever the outcome is slow — credit, fraud, churn, medical.",
+    "mlops"],
+
+  // ================= LLMS AND GENERATIVE AI =================
+  ["ml-genai", "When to use RAG instead of fine-tuning", "Hard", 25, 94, 95, "google,meta,amazon,stripe", "RAG,fine-tuning,knowledge,retrieval",
+    "A support bot must answer from your product documentation. Do you fine-tune a model or build retrieval?",
+    "Retrieval, in almost all cases. The knowledge changes, must be cited, and needs to be removable — all of which retrieval handles and weights do not. Fine-tuning is for changing behaviour, format or tone, not for adding facts.",
+    "The rule worth stating plainly: retrieval for knowledge, fine-tuning for behaviour. Also mention that retrieval makes wrong answers debuggable, because you can inspect what was retrieved.",
+    "mlgh"],
+  ["ml-genai", "How a RAG pipeline actually works", "Medium", 20, 92, 94, "google,amazon,meta,stripe", "chunking,embeddings,vector search,context",
+    "Walk through a retrieval-augmented generation pipeline end to end.",
+    "Chunk the documents sensibly, embed the chunks and index them, embed the query at request time and retrieve the nearest chunks, optionally rerank, then place them in the prompt with instructions to answer only from the provided context and cite it.",
+    "Chunking strategy and reranking are where most real systems win or lose. Retrieval quality caps the whole system: the generator cannot recover facts retrieval never supplied.",
+    "mlgh"],
+  ["ml-genai", "Evaluating an LLM feature", "Hard", 25, 90, 94, "google,meta,stripe,amazon", "evaluation,LLM-as-judge,golden set",
+    "There is no accuracy score for a summarisation feature. How do you evaluate it?",
+    "Build a golden set of inputs with reference answers and grade against explicit criteria; combine automated checks such as groundedness against retrieved sources with an LLM-as-judge that is itself validated against human labels; track win rate against the current version, and run an online A/B on a business metric.",
+    "Saying that the judge must be validated against human ratings is the mark of someone who has run these evaluations rather than read about them.",
+    "mlgh"],
+  ["ml-genai", "Reducing hallucination in production", "Hard", 25, 92, 94, "google,amazon,meta,stripe", "hallucination,grounding,guardrails",
+    "Your assistant confidently states things that are not true. What do you do?",
+    "Ground it: retrieve sources and instruct the model to answer only from them, then verify the answer is supported by what was retrieved and refuse otherwise. Add schema or tool constraints where the output is structured, and surface citations so a wrong answer is visible.",
+    "The honest framing is that hallucination is reduced and bounded, not eliminated — designing the product so an unsupported answer is caught or visible matters more than any prompt trick.",
+    "mlgh"],
+  ["ml-genai", "Temperature, top-p and determinism", "Easy", 15, 78, 82, "google,amazon,stripe", "sampling,temperature,reproducibility",
+    "What do temperature and top-p control, and which would you use for an extraction task?",
+    "Both control sampling randomness: temperature flattens or sharpens the distribution, top-p limits sampling to the smallest set of tokens whose probability exceeds p. For extraction, set temperature near zero for the most deterministic output.",
+    "Also worth saying that near-zero temperature is not a guarantee of identical output across versions or providers, so tests should assert on structure rather than exact strings.",
+    "mlgh"],
+  ["ml-genai", "Cost and latency of an LLM feature", "Medium", 20, 84, 88, "amazon,stripe,uber,meta", "cost,caching,model routing,context length",
+    "Your LLM feature works but is too slow and too expensive. What levers do you have?",
+    "Shorten the context, cache repeated prompts and retrieved chunks, route easy requests to a smaller model and reserve the large one for hard ones, stream tokens so perceived latency drops, and batch offline work.",
+    "Model routing and prompt caching are the levers with the largest effect in practice, and naming perceived versus actual latency shows product sense as well as engineering.",
+    "mlgh"],
 ];
 
 export const ML_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
-  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation] = r;
+  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation, src] = r;
   return {
     id: `ml-${String(i + 1).padStart(3, "0")}`,
     category: "ML",
@@ -295,9 +412,7 @@ export const ML_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
     title,
     difficulty,
     estimatedMinutes: minutes,
-    source: "scikit-learn docs",
-    sourceUrl: "https://scikit-learn.org/stable/user_guide.html",
-    sourceNote: "Standard interview concept; wording and worked answer are original to this app.",
+    ...(src ? SOURCE_BY_KEY[src] : DEFAULT_SOURCE),
     companyTags: companies ? companies.split(",") : [],
     frequencyScore: frequency,
     patternValue,

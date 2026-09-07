@@ -15,6 +15,16 @@ export const SOURCES: SeedSource[] = [
   { name: "pandas docs", homepage: "https://pandas.pydata.org/docs/", kind: "article" },
   { name: "Case Interview Prep", homepage: "https://www.geeksforgeeks.org/guesstimate-questions-and-answers/", kind: "article", notes: "Guesstimate framing conventions used in consulting and analytics interviews." },
   { name: "Community interview reports", kind: "company-report", notes: "Aggregated publicly shared interview experiences. Company tags are directional signals, not guarantees." },
+
+  // Sources behind the Deep Dive library, needed once its DATA questions are
+  // projected into the bank. The exact citation (repository, casebook, page)
+  // stays on each question's sourceNote; these name the class of source.
+  { name: "GitHub interview question collections", homepage: "https://github.com", kind: "platform", notes: "Public GitHub repositories collecting data analyst and BI interview questions." },
+  { name: "MLOps interview collections", homepage: "https://github.com/SepidehHosseinian/MLOPs-Interview-Questions", kind: "platform", notes: "Public GitHub collections of MLOps and production-ML interview questions." },
+  { name: "ML interview collections", homepage: "https://github.com/khanhnamle1994/cracking-the-data-science-interview", kind: "platform", notes: "Public GitHub collections of machine learning, system design and LLM interview questions." },
+  { name: "Interview casebooks", kind: "book", notes: "Published consulting and product-management casebooks. No public URL; the exact book and page are cited on each question." },
+  { name: "Recurring interview questions", kind: "article", notes: "Questions repeated across many interview preparation resources, with no single interview or article behind them." },
+  { name: "Written for this app", kind: "article", notes: "Original practice material written for this app, never presented as a reported interview question." },
 ];
 
 export const COMPANIES: SeedCompany[] = [
@@ -123,6 +133,11 @@ export const TOPICS: SeedTopic[] = [
   { slug: "ml-regularization", name: "Regularization and Bias-Variance", category: "ML", weight: 92 },
   { slug: "ml-imbalance", name: "Class Imbalance", category: "ML", weight: 84 },
   { slug: "ml-interpretability", name: "Interpretability", category: "ML", weight: 74 },
+  // The three areas that now dominate data science loops and that this bank
+  // had no coverage of at all.
+  { slug: "ml-system-design", name: "ML System Design", category: "ML", weight: 96 },
+  { slug: "ml-production", name: "MLOps and Production", category: "ML", weight: 94 },
+  { slug: "ml-genai", name: "LLMs and Generative AI", category: "ML", weight: 92 },
 
   // ---- Python ----
   { slug: "py-core", name: "Core Data Structures", category: "Python", weight: 88 },

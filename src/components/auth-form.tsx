@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { Eye, EyeOff } from "lucide-react";
 import { signInAction, signUpAction, type AuthState } from "@/app/auth-actions";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui";
 
 function Submit({ label }: { label: string }) {
@@ -32,17 +34,35 @@ function Field({
   required?: boolean;
   hint?: string;
 }) {
+  const [reveal, setReveal] = useState(false);
+  const isPassword = type === "password";
+
   return (
     <label className="block">
       <span className="mb-1.5 block text-sm font-medium">{label}</span>
-      <input
-        name={name}
-        type={type}
-        required={required}
-        placeholder={placeholder}
-        autoComplete={autoComplete}
-        className="h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
-      />
+      <div className="relative">
+        <input
+          name={name}
+          type={isPassword && reveal ? "text" : type}
+          required={required}
+          placeholder={placeholder}
+          autoComplete={autoComplete}
+          className={cn(
+            "h-10 w-full rounded-md border border-border bg-background px-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20",
+            isPassword && "pr-9",
+          )}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setReveal((r) => !r)}
+            className="absolute inset-y-0 right-0 flex w-9 items-center justify-center text-muted-foreground hover:text-foreground"
+            aria-label={reveal ? "Hide password" : "Show password"}
+          >
+            {reveal ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        )}
+      </div>
       {hint && <span className="mt-1 block text-xs text-muted-foreground">{hint}</span>}
     </label>
   );
@@ -52,19 +72,22 @@ export function AuthForm({
   mode,
   notice,
   next,
+  track,
 }: {
   mode: "signin" | "signup";
   notice?: string;
   next?: string;
+  /** Chosen from a landing-page track bar, carried through to the new account. */
+  track?: string;
 }) {
   const action = mode === "signup" ? signUpAction : signInAction;
   const [state, formAction] = useActionState<AuthState, FormData>(action, undefined);
 
   return (
     <div className="mx-auto w-full max-w-sm">
-      <div className="mb-8 text-center">
+      <div className="mb-8 text-center lg:hidden">
         <div className="text-sm font-semibold tracking-tight">LYFF</div>
-        <div className="text-xs text-muted-foreground">Data Analyst / Data Science</div>
+        <div className="text-xs text-muted-foreground">Late Your Fate Forward</div>
       </div>
 
       <div className="surface p-6">
@@ -83,8 +106,15 @@ export function AuthForm({
           </p>
         )}
 
+        {track && (
+          <p className="mt-4 rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-sm text-primary">
+            Starting the <span className="font-medium">{track}</span> track.
+          </p>
+        )}
+
         <form action={formAction} className="mt-6 space-y-4">
           {next && <input type="hidden" name="next" value={next} />}
+          {track && <input type="hidden" name="track" value={track} />}
           {mode === "signup" && (
             <Field label="Name" name="name" placeholder="Optional" autoComplete="name" required={false} />
           )}

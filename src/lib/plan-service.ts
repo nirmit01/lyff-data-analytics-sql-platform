@@ -8,6 +8,7 @@ import {
   type SwapRequest,
 } from "./scheduler";
 import { applyAttempt, EMPTY_PROGRESS, rollUpMastery, type Outcome } from "./mastery";
+import { TRACK_CATEGORIES, type Track } from "@/data/types";
 
 export function dateKey(d = new Date()): string {
   const y = d.getFullYear();
@@ -95,6 +96,18 @@ export async function loadMasteryMaps(userId: string) {
   return { patterns, topics, patternMastery, topicMastery };
 }
 
+/**
+ * The day is a BAND, not a fixed number.
+ *
+ * `settings.dailyMinutes` is the ceiling; the scheduler keeps adding worthwhile
+ * questions until it has at least this many minutes, then stops. Landing
+ * anywhere in 120-150 is a real day's work, and refusing to pad to exactly the
+ * ceiling is what stops the last slot being filled with whatever happens to fit.
+ */
+export function minutesFloorFor(dailyMinutes: number): number {
+  return Math.min(120, Math.round(dailyMinutes * 0.8));
+}
+
 export async function schedulerOptions(
   userId: string,
   overrides: Partial<SchedulerOptions> = {},
@@ -103,6 +116,7 @@ export async function schedulerOptions(
   const { patternMastery, topicMastery } = await loadMasteryMaps(userId);
   return {
     dailyMinutes: settings.dailyMinutes,
+    minMinutes: minutesFloorFor(settings.dailyMinutes),
     difficultyMode: settings.difficultyMode as SchedulerOptions["difficultyMode"],
     targetCompanies: parseJson<string[]>(settings.targetCompanies, []),
     today: new Date(),
@@ -110,6 +124,41 @@ export async function schedulerOptions(
     topicMastery,
     ...overrides,
   };
+}
+
+/**
+ * Everything the last session left unsolved, newest plan only.
+ *
+ * Scoped to one track: unfinished Data Science work should not appear in
+ * tomorrow's Product Management day.
+ */
+export async function carriedOverQuestionIds(
+  userId: string,
+  beforeDate: string,
+  track: string,
+): Promise<string[]> {
+  const previous = await prisma.dailyPlan.findFirst({
+    where: { userId, track, date: { lt: beforeDate } },
+    orderBy: { date: "desc" },
+    include: { tasks: { select: { questionId: true, status: true } } },
+  });
+  if (!previous) return [];
+
+  const unfinished = previous.tasks.filter((t) => t.status !== "done").map((t) => t.questionId);
+  if (unfinished.length === 0) return [];
+
+  // A task can be left "pending" and yet be solved from the question page, so
+  // the plan alone is not enough — check the progress rows too.
+  const solved = await prisma.userProgress.findMany({
+    where: {
+      userId,
+      questionId: { in: unfinished },
+      status: { in: ["solved", "solved_quickly", "solved_with_hint", "mastered"] },
+    },
+    select: { questionId: true },
+  });
+  const solvedIds = new Set(solved.map((s) => s.questionId));
+  return unfinished.filter((id) => !solvedIds.has(id));
 }
 
 export async function dayNumberFor(userId: string, date = new Date()): Promise<number> {
@@ -140,24 +189,118 @@ const planIncludeFor = (userId: string) =>
 
 export type FullPlan = NonNullable<Awaited<ReturnType<typeof findPlan>>>;
 
-export async function findPlan(userId: string, date: string) {
+export async function findPlan(userId: string, date: string, track: string) {
   return prisma.dailyPlan.findUnique({
-    where: { userId_date: { userId, date } },
+    where: { userId_date_track: { userId, date, track } },
     include: planIncludeFor(userId),
   });
 }
 
-/** Today's plan, generating it on first visit of the day. */
-export async function getOrCreateTodayPlan(userId: string, force = false) {
+export type TrackConfig = { dailyMinutes: number; focusCategories: string[] };
+
+/**
+ * The settings that apply to one track.
+ *
+ * Per-track overrides live in `trackConfig`; anything absent falls back to the
+ * account-level values, so an account that never touched a track still gets a
+ * sensible day rather than an empty one.
+ */
+export async function trackSettings(userId: string, track: string): Promise<TrackConfig> {
+  const settings = await getSettings(userId);
+  const all = parseJson<Record<string, Partial<TrackConfig>>>(settings.trackConfig, {});
+  const forTrack = all[track] ?? {};
+
+  /**
+   * The account-level list is the fallback for every track, Custom included.
+   *
+   * Excluding Custom here was a mistake: Settings writes the account-level
+   * field, so a Custom user who unticked Power BI got an empty per-track list,
+   * which the planner reads as "no restriction" and hands back every category —
+   * including the one they had just removed.
+   */
+  return {
+    dailyMinutes: forTrack.dailyMinutes ?? settings.dailyMinutes,
+    focusCategories:
+      forTrack.focusCategories ?? parseJson<string[]>(settings.focusCategories, []),
+  };
+}
+
+/** The track the app is currently showing for this account. */
+export async function activeTrackFor(userId: string): Promise<string> {
+  const settings = await getSettings(userId);
+  return settings.activeTrack || "Data Analyst";
+}
+
+/**
+ * Today's plan, generating it on first visit of the day.
+ *
+ * The natural daily roll-over carries yesterday's unsolved questions forward.
+ * An explicit regenerate does not: it is the deliberate escape hatch when the
+ * day in front of you is not the day you want, so it re-picks from scratch and
+ * varies its tie-breaking so the result actually differs.
+ */
+export async function getOrCreateTodayPlan(userId: string, force = false, trackArg?: string) {
   const date = dateKey();
-  const existing = await findPlan(userId, date);
+  const track = trackArg ?? (await activeTrackFor(userId));
+  const existing = await findPlan(userId, date, track);
   if (existing && !force) return existing;
 
-  const [questions, opts, dayNumber] = await Promise.all([
+  const [allQuestions, baseOpts, dayNumber, carriedOver, config] = await Promise.all([
     loadSchedulerQuestions(userId),
     schedulerOptions(userId),
     dayNumberFor(userId),
+    force ? Promise.resolve([]) : carriedOverQuestionIds(userId, date, track),
+    trackSettings(userId, track),
   ]);
+
+  /**
+   * What this track is allowed to draw from.
+   *
+   * A named track is scoped to its own categories, narrowed further by any
+   * topics the user unticked for it. Custom has no inherent categories, so its
+   * selection IS the track.
+   */
+  const trackCategories: string[] =
+    track === "Custom"
+      ? config.focusCategories
+      : (TRACK_CATEGORIES[track as Track] ?? []).filter(
+          (c) => config.focusCategories.length === 0 || config.focusCategories.includes(c),
+        );
+
+  const questions =
+    trackCategories.length > 0
+      ? allQuestions.filter((q) => trackCategories.includes(q.category))
+      : allQuestions;
+
+  /**
+   * Everything rerolled today, accumulated.
+   *
+   * Excluding only the plan being replaced is not enough: a question that is
+   * overdue for review and has been failed before outscores the field so
+   * heavily that it returns on the very next reroll, so the user sees it every
+   * other press. Carrying the list forward keeps it gone for the rest of the
+   * day, which is what pressing the button repeatedly plainly means.
+   */
+  const rerolled = force
+    ? [
+        ...new Set([
+          ...parseJson<string[]>(existing?.rerolledQuestionIds ?? "[]", []),
+          ...(existing?.tasks.map((t) => t.questionId) ?? []),
+        ]),
+      ]
+    : [];
+
+  const trackOpts: SchedulerOptions = {
+    ...baseOpts,
+    track,
+    customCategories: trackCategories,
+    dailyMinutes: config.dailyMinutes,
+    minMinutes: minutesFloorFor(config.dailyMinutes),
+  };
+
+  const opts: SchedulerOptions = force
+    ? { ...trackOpts, seed: Date.now(), excludeQuestionIds: rerolled }
+    : { ...trackOpts, pinnedQuestionIds: carriedOver };
 
   const generated = generatePlan(questions, opts);
 
@@ -165,24 +308,47 @@ export async function getOrCreateTodayPlan(userId: string, force = false) {
     await prisma.dailyPlan.delete({ where: { id: existing.id } });
   }
 
-  await prisma.dailyPlan.create({
-    data: {
-      userId,
-      dayNumber,
-      date,
-      targetMinutes: opts.dailyMinutes,
-      plannedMinutes: generated.totalMinutes,
-      tasks: {
-        create: generated.tasks.map((t, i) => ({
-          questionId: t.question.id,
-          position: i,
-          plannedMinutes: t.plannedMinutes,
-        })),
+  try {
+    await prisma.dailyPlan.create({
+      data: {
+        userId,
+        dayNumber,
+        date,
+        track,
+        targetMinutes: opts.dailyMinutes,
+        plannedMinutes: generated.totalMinutes,
+        rerolledQuestionIds: JSON.stringify(rerolled),
+        tasks: {
+          create: generated.tasks.map((t, i) => ({
+            questionId: t.question.id,
+            position: i,
+            plannedMinutes: t.plannedMinutes,
+          })),
+        },
       },
-    },
-  });
+    });
+  } catch (e) {
+    /**
+     * Two requests can reach this point at once — a revalidated page rendering
+     * on the server while the browser is already navigating to /today — and
+     * both will have seen no plan. The loser of that race must return the plan
+     * the winner created rather than failing the whole page render.
+     *
+     * Both unique constraints on DailyPlan express the same fact: one plan per
+     * user per day. So if either fires, today's plan now exists.
+     */
+    if (!isUniqueConstraintError(e)) throw e;
+    const raced = await findPlan(userId, date, track);
+    if (raced) return raced;
+    throw e;
+  }
 
-  return (await findPlan(userId, date))!;
+  return (await findPlan(userId, date, track))!;
+}
+
+/** Prisma's "unique constraint failed", without importing its error classes. */
+function isUniqueConstraintError(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: string }).code === "P2002";
 }
 
 /** Recompute the plan for today from scratch, discarding untouched tasks. */
@@ -301,7 +467,7 @@ export async function applySwap(
   );
   await prisma.dailyPlan.update({ where: { id: planId }, data: { plannedMinutes: newTotal } });
 
-  return findPlan(userId, plan.date);
+  return findPlan(userId, plan.date, plan.track);
 }
 
 /** Record an attempt, update mastery and spaced repetition, close out the task. */

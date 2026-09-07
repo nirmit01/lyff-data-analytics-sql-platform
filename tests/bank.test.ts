@@ -20,12 +20,31 @@ describe("question bank integrity", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("gives every question a source and a citation", () => {
+  it("gives every question a named source and a citation", () => {
     for (const q of ALL_QUESTIONS) {
       expect(q.source, q.id).toBeTruthy();
-      expect(q.sourceUrl, q.id).toBeTruthy();
       expect(q.sourceNote, q.id).toBeTruthy();
     }
+  });
+
+  it("links out wherever the source is something that can be linked", () => {
+    /**
+     * Every hand-authored question cites a page on the web, so it must link.
+     * Questions projected from the Deep Dive library may cite a printed
+     * casebook, or a question repeated across preparation resources with no
+     * single article behind it — those have no honest URL, and inventing one
+     * would misrepresent where the question came from. They still have to name
+     * the source and the exact citation, asserted above.
+     */
+    for (const q of ALL_QUESTIONS.filter((x) => !x.deepDiveId)) {
+      expect(q.sourceUrl, q.id).toBeTruthy();
+    }
+
+    const projected = ALL_QUESTIONS.filter((x) => x.deepDiveId);
+    const linkable = projected.filter((q) => q.sourceUrl);
+    // The great majority are published articles or repositories; only the
+    // casebook and "recurring question" citations legitimately lack a link.
+    expect(linkable.length / projected.length).toBeGreaterThan(0.8);
   });
 
   it("gives every question a usable prompt", () => {

@@ -1,4 +1,4 @@
-import { formatDuration, weeklyReview } from "@/lib/stats";
+import { formatDuration, trackPerformance, weeklyReview } from "@/lib/stats";
 import { Card, CardContent, CardHeader, CardTitle, Meter, Stat } from "@/components/ui";
 import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
 import { requireUserPage } from "@/lib/auth";
@@ -7,9 +7,10 @@ export const dynamic = "force-dynamic";
 
 export default async function ReviewPage() {
   const user = await requireUserPage("/review");
-  const [thisWeek, lastWeek] = await Promise.all([
+  const [thisWeek, lastWeek, tracks] = await Promise.all([
     weeklyReview(user.id, 0),
     weeklyReview(user.id, 1),
+    trackPerformance(user.id),
   ]);
 
   const delta = thisWeek.totalSeconds - lastWeek.totalSeconds;
@@ -48,6 +49,56 @@ export default async function ReviewPage() {
           value={thisWeek.byCategory.reduce((s, c) => s + c.count, 0)}
         />
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>By track — this week and overall</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-5 sm:grid-cols-2">
+          {tracks.map((t) => (
+            <div key={t.track} className="rounded-md border border-border p-4">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-medium">{t.track}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {t.mastery}% mastery
+                </span>
+              </div>
+              <Meter
+                value={t.mastery}
+                className="mt-2 h-1.5"
+                barClassName={t.mastery < 30 ? "bg-hard" : t.mastery < 60 ? "bg-medium" : "bg-easy"}
+              />
+              <dl className="mt-3 space-y-1 text-xs">
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Solved overall</dt>
+                  <dd className="tabular-nums">
+                    {t.solved} / {t.total}
+                  </dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Attempts this week</dt>
+                  <dd className="tabular-nums">{t.attemptsThisWeek}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Time this week</dt>
+                  <dd className="tabular-nums">{formatDuration(t.secondsThisWeek)}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-muted-foreground">Today</dt>
+                  <dd className="tabular-nums">
+                    {t.attemptsToday} attempt{t.attemptsToday === 1 ? "" : "s"} ·{" "}
+                    {formatDuration(t.secondsToday)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ))}
+          <p className="text-xs text-muted-foreground sm:col-span-2">
+            Statistics, probability and Python count toward both tracks, because both interviews
+            test them — so these two figures are not meant to add up to your overall total.
+          </p>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

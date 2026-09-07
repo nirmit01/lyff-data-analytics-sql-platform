@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // ---------------------------------------------------------------- Button
@@ -144,7 +145,7 @@ export function Modal({
             {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close">
-            ✕
+            <X className="size-4" />
           </Button>
         </div>
         <div className="p-5">{children}</div>
@@ -172,11 +173,95 @@ export function Stat({
   );
 }
 
-export function EmptyState({ title, body }: { title: string; body?: string }) {
+export function EmptyState({
+  title,
+  body,
+  action,
+}: {
+  title: string;
+  body?: string;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="surface p-10 text-center">
       <p className="text-sm font-medium">{title}</p>
-      {body && <p className="mt-1 text-sm text-muted-foreground">{body}</p>}
+      {body && <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">{body}</p>}
+      {action && <div className="mt-4 flex justify-center">{action}</div>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Skeleton
+export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn("animate-pulse rounded-md bg-secondary", className)}
+      {...props}
+    />
+  );
+}
+
+// ------------------------------------------------------------------ Toast
+type ToastVariant = "default" | "success" | "error";
+type ToastItem = { id: number; title: string; description?: string; variant: ToastVariant };
+
+/**
+ * A module-level store rather than a React context: `toast()` can be called
+ * from anywhere (event handlers, server-action result handlers) without every
+ * caller needing a provider above it in the tree. `Toaster` is the one
+ * subscriber that renders whatever is currently queued.
+ */
+let toasts: ToastItem[] = [];
+let nextId = 1;
+const listeners = new Set<() => void>();
+
+function emit() {
+  for (const l of listeners) l();
+}
+
+export function toast(title: string, opts?: { description?: string; variant?: ToastVariant }) {
+  const id = nextId++;
+  toasts = [...toasts, { id, title, variant: opts?.variant ?? "default", description: opts?.description }];
+  emit();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== id);
+    emit();
+  }, 4000);
+}
+
+const EMPTY_TOASTS: ToastItem[] = [];
+
+function useToasts() {
+  return React.useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => toasts,
+    () => EMPTY_TOASTS,
+  );
+}
+
+export function Toaster() {
+  const active = useToasts();
+  if (active.length === 0) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6">
+      {active.map((t) => (
+        <div
+          key={t.id}
+          role="status"
+          className={cn(
+            "animate-fade-in pointer-events-auto w-full max-w-sm rounded-lg border bg-card p-3.5 text-sm shadow-lg",
+            t.variant === "success" && "border-easy/40",
+            t.variant === "error" && "border-destructive/40",
+            t.variant === "default" && "border-border",
+          )}
+        >
+          <p className="font-medium">{t.title}</p>
+          {t.description && <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>}
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUserPage } from "@/lib/auth";
 import { listContent, sectionFacets, sectionSummaries } from "@/lib/deep-dive-service";
-import { Badge, Meter } from "@/components/ui";
+import { Badge, EmptyState, Meter } from "@/components/ui";
 import { ContentList, FilterChips } from "@/components/deep-dive/content-list";
 import { ModeTabs, TopicRail } from "@/components/deep-dive/topic-rail";
 import {
@@ -36,6 +36,46 @@ export default async function PracticePage({
   const withQuestions = sections.filter(
     (s) => s.questionTotal > 0 && (!domain || s.domain === domain),
   );
+
+  // Switching domain drops `topic`, since a topic slug from one stream is not
+  // guaranteed to exist (or mean the same thing) in another.
+  const domainLink = (d?: Domain) => {
+    const p = new URLSearchParams();
+    if (d) p.set("domain", d);
+    return `/deep-dive/practice${p.toString() ? `?${p.toString()}` : ""}`;
+  };
+
+  const streamFilter = (
+    <div className="flex flex-wrap gap-1.5">
+      <FilterChips
+        label="Stream"
+        all={domainLink(undefined)}
+        allActive={!domain}
+        options={DOMAINS.map((d) => ({
+          label: DOMAIN_LABEL[d],
+          href: domainLink(d),
+          active: domain === d,
+        }))}
+      />
+    </div>
+  );
+
+  if (withQuestions.length === 0) {
+    return (
+      <div className="space-y-5">
+        <div>
+          <div className="stat-label">{domain ? DOMAIN_LABEL[domain] : "Deep Dive"}</div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight">Practice</h1>
+        </div>
+        {streamFilter}
+        <EmptyState
+          title="No questions here yet"
+          body={domain ? `${DOMAIN_LABEL[domain]} doesn't have any Practice content yet.` : undefined}
+        />
+      </div>
+    );
+  }
+
   const topic =
     sp.topic && SECTION_BY_SLUG[sp.topic] && withQuestions.some((s) => s.slug === sp.topic)
       ? sp.topic
@@ -71,6 +111,8 @@ export default async function PracticePage({
           you said and what you read is the part worth studying.
         </p>
       </div>
+
+      {streamFilter}
 
       <ModeTabs mode="practice" topic={topic} domain={domain} />
 

@@ -3,7 +3,14 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUserPage } from "@/lib/auth";
 import { Badge, Card, CardContent, CardHeader, CardTitle, Meter } from "@/components/ui";
-import { CATEGORY_CLASS, CATEGORY_FROM_SLUG, DIFFICULTY_CLASS, STATUS_LABEL, cn } from "@/lib/utils";
+import {
+  CATEGORY_CLASS,
+  CATEGORY_FROM_SLUG,
+  DD_SECTION_FOR_CATEGORY,
+  DIFFICULTY_CLASS,
+  STATUS_LABEL,
+  cn,
+} from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +85,17 @@ export default async function BankPage({ params, searchParams }: Props) {
           {total} curated questions · {solved} solved
         </p>
         <Meter value={(solved / Math.max(1, total)) * 100} className="mt-3 max-w-md" />
+        {DD_SECTION_FOR_CATEGORY[category] && (
+          <p className="mt-3 text-sm text-muted-foreground">
+            New to this?{" "}
+            <Link
+              href={`/deep-dive/learn?topic=${DD_SECTION_FOR_CATEGORY[category]}`}
+              className="text-primary hover:underline"
+            >
+              Learn the concepts first →
+            </Link>
+          </p>
+        )}
       </div>
 
       <Card>

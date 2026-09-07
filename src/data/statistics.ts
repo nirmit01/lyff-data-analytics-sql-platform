@@ -1,6 +1,13 @@
 import type { SeedQuestion } from "./types";
+import { SOURCE_BY_KEY, type SourceKey } from "./probability";
 
 /** Statistics bank (cap: 100). Practical Data Analyst / Data Scientist statistics. */
+
+const DEFAULT_SOURCE = {
+  source: "Interview Query",
+  sourceUrl: "https://www.interviewquery.com/questions",
+  sourceNote: "Concept drawn from common data interview themes; wording and worked answer are original to this app.",
+};
 
 type Row = [
   topic: string,
@@ -14,6 +21,7 @@ type Row = [
   prompt: string,
   solution: string,
   explanation: string,
+  src?: SourceKey,
 ];
 
 const ROWS: Row[] = [
@@ -276,10 +284,82 @@ const ROWS: Row[] = [
     "The overall effect is flat. How do you check whether the feature helps some users and hurts others?",
     "Pre-register a small number of segments such as new versus tenured or platform, test for an interaction rather than running separate tests per segment, and correct for the number of segments examined.",
     "Unrestricted segment fishing generates false positives. Pre-registration and interaction tests are the disciplined approach."],
+
+  // ================= ADDED: gaps the original bank did not cover =================
+  ["stats-ab", "Sample ratio mismatch", "Medium", 15, 92, 92, "meta,uber,netflix,amazon,spotify", "SRM,assignment bug,chi-square",
+    "Your 50/50 experiment assigned 50,200 users to control and 49,000 to treatment. Should you read the result?",
+    "No. A chi-square test against the intended split gives a vanishingly small p-value, so the imbalance is not chance. Something is wrong with assignment, logging or filtering, and the effect estimate is not trustworthy until it is found and fixed.",
+    "Sample ratio mismatch is the first thing a serious experimentation reviewer checks, and it invalidates the test rather than merely widening the interval. Candidates who read the lift anyway fail this question.",
+    "iq"],
+  ["stats-ab", "Bayesian versus frequentist A/B testing", "Hard", 20, 76, 88, "netflix,spotify,meta,stripe", "Bayesian,posterior,decision rules",
+    "What does a Bayesian A/B test give you that a p-value does not, and what does it not fix?",
+    "It gives a posterior, so you can state the probability that B beats A and the expected loss from choosing wrongly, which is the quantity a decision-maker actually wants. It does not remove the need for a stopping rule, and peeking still inflates error rates unless the decision rule accounts for it.",
+    "The honest answer names both the interpretive gain and the fact that Bayesian framing is not a licence to stop whenever the numbers look good.",
+    "iq"],
+  ["stats-ab", "Sequential testing done properly", "Hard", 20, 74, 90, "netflix,uber,meta,doordash", "sequential testing,alpha spending,always-valid",
+    "You want to monitor an experiment continuously. How do you do that without inflating false positives?",
+    "Use a method designed for it: alpha spending such as O'Brien-Fleming boundaries, a group-sequential design with pre-set looks, or always-valid confidence sequences. Each buys the right to look early by requiring stronger evidence to stop.",
+    "This is the constructive follow-up to the peeking question. Knowing peeking is bad is table stakes; naming a real fix is what distinguishes the answer.",
+    "gh"],
+  ["stats-relationship", "Regression assumptions and residual plots", "Medium", 15, 86, 90, "amazon,google,meta,walmart", "linear regression,assumptions,diagnostics",
+    "Which assumptions does ordinary least squares rely on, and how do you check them from a residual plot?",
+    "Linearity, independent errors, constant error variance, and roughly normal errors for small-sample inference. Residuals versus fitted values should look like a shapeless band: curvature means the linear form is wrong, a widening fan means non-constant variance, and a Q-Q plot checks normality of the residuals.",
+    "Interviewers ask this to see whether you fit models blindly. The residual plot is the single highest-yield diagnostic and takes seconds to read.",
+    "gfg"],
+  ["stats-relationship", "Heteroscedasticity and what breaks", "Medium", 15, 74, 86, "amazon,google,jpmorgan", "heteroscedasticity,robust errors",
+    "Spending variance grows with income in your regression. What breaks, and what do you do about it?",
+    "The coefficients stay unbiased, but the standard errors are wrong, so confidence intervals and p-values mislead. Fix it with heteroscedasticity-robust standard errors, or by modelling the variance, or by transforming the response with a log.",
+    "The precise part of the answer is that estimates survive and inference does not. Candidates who claim the coefficients become biased have not understood what the assumption buys.",
+    "gfg"],
+  ["stats-relationship", "Confidence interval versus prediction interval", "Medium", 15, 78, 86, "amazon,google,microsoft", "prediction interval,uncertainty",
+    "A regression predicts 120 orders for a store. Explain the difference between a confidence interval and a prediction interval for that number.",
+    "The confidence interval covers the mean response at those inputs and reflects uncertainty in the fitted line. The prediction interval covers a single new observation and additionally includes the irreducible error, so it is always wider.",
+    "Confusing the two produces forecasts that look far more certain than they are, which is why interviewers ask about it whenever forecasting is in the job description.",
+    "gfg"],
+  ["stats-sampling", "Missing data mechanisms", "Medium", 15, 84, 90, "amazon,meta,google,mckinsey", "MCAR,MAR,MNAR,imputation",
+    "Distinguish MCAR, MAR and MNAR, and say why the distinction changes what you may do about the gaps.",
+    "MCAR means missingness is unrelated to anything, so dropping rows is unbiased and merely wasteful. MAR means it depends on observed variables, so conditional imputation can recover it. MNAR means it depends on the unobserved value itself, so no imputation fixes it and you must either model the mechanism or state the limitation.",
+    "This is the question behind every real dataset. The wrong move is imputing the mean and saying nothing, because that quietly assumes MCAR.",
+    "iq"],
+  ["stats-sampling", "Winsorising versus trimming", "Easy", 10, 68, 78, "amazon,jpmorgan,american-express", "winsorising,trimming,robustness",
+    "What is the difference between winsorising and trimming outliers, and when would you prefer each?",
+    "Trimming deletes extreme observations; winsorising caps them at a percentile and keeps the row. Winsorise when the rows carry other information you need and you only want to limit leverage; trim when the values are genuinely invalid.",
+    "Both change the estimand, so the answer must include disclosing what was done. Silently capping revenue at the 99th percentile has ended more than one analysis's credibility.",
+    "gh"],
+  ["stats-descriptive", "Average of ratios versus ratio of averages", "Medium", 15, 88, 92, "amazon,uber,doordash,swiggy,flipkart", "ratio metrics,Simpson,aggregation",
+    "Conversion is 2% in one region with 10,000 sessions and 20% in another with 100 sessions. Is overall conversion 11%?",
+    "No. Overall conversion is total conversions over total sessions: (200 + 20) / 10,100 which is about 2.2%. Averaging the two rates weights a tiny sample equally with a large one.",
+    "This mistake reaches dashboards constantly. Ratio metrics must be aggregated from their numerators and denominators, never averaged.",
+    "iq"],
+  ["stats-descriptive", "Effect size, not just significance", "Medium", 15, 80, 88, "meta,google,netflix", "Cohen's d,effect size,practical significance",
+    "Your test is significant at n = 2,000,000. Why is that not enough, and what do you report instead?",
+    "Significance only says the effect is probably not zero, and any tiny effect becomes detectable at that sample size. Report the effect size with its confidence interval — a standardised measure such as Cohen's d, or better, the absolute change in the business metric — and compare it against what would justify shipping.",
+    "The habit of pairing every p-value with an effect size and an interval is what makes an analyst trusted by product partners.",
+    "iq"],
+  ["stats-distributions", "Reading a retention curve", "Medium", 15, 86, 90, "meta,spotify,uber,swiggy,zomato", "retention,cohorts,survival",
+    "Day-1 retention is 40%, day-7 is 18%, day-30 is 12%. What does the shape tell you, and what would worry you?",
+    "A curve that decays steeply and then flattens indicates a retained core, and the asymptote is the number that matters for long-run growth. A curve still falling at day 30 with no flattening means there is no habitual segment yet, and acquisition will not compound.",
+    "Analysts are hired to read this shape, not to recite the numbers. Whether the curve flattens is the difference between a product with a floor and one without.",
+    "iq"],
+  ["stats-distributions", "Seasonality before trend", "Medium", 15, 80, 86, "walmart,flipkart,amazon,zomato", "seasonality,decomposition,YoY",
+    "Weekly revenue is down 8% against last week. Why might that be meaningless, and what do you compare instead?",
+    "Weekly figures carry day-of-week and seasonal structure, so a week-over-week move can be entirely calendar. Compare like with like: year-over-year for the same week, a seasonally adjusted series, or a decomposition into trend, seasonal and remainder before reading the trend.",
+    "This is the most common way a real dashboard misleads people, and being the analyst who asks for the seasonal comparison is the whole job.",
+    "gfg"],
+  ["stats-inference", "Standard error of a median", "Hard", 20, 62, 84, "de-shaw,google,amazon", "bootstrap,median,standard error",
+    "There is no neat closed form for the standard error of a median. How do you get an interval for it?",
+    "Bootstrap: resample the data with replacement many times, take the median of each resample, and read the interval off the percentiles of that distribution. It needs no distributional assumption and works for almost any statistic.",
+    "The point is recognising the bootstrap as the general tool for statistics with no tractable sampling distribution, which is most of the interesting ones.",
+    "gh"],
+  ["stats-hypothesis", "Confounding versus mediation", "Hard", 20, 78, 90, "meta,google,mckinsey,uber", "confounding,mediation,causal",
+    "Users who open notifications retain better. Before concluding notifications cause retention, what must you rule out, and how does a mediator differ from a confounder?",
+    "Rule out confounding: engaged users both open notifications and retain, so engagement drives both. A confounder is a common cause of treatment and outcome and must be adjusted for; a mediator sits on the causal path between them and must not be, because adjusting for it removes the very effect you are measuring.",
+    "Controlling for a mediator is one of the most common analytical errors in industry, and the fact that the fix for one is the mistake for the other is exactly what is being tested.",
+    "iq"],
 ];
 
 export const STATISTICS_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
-  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation] = r;
+  const [topic, title, difficulty, minutes, frequency, patternValue, companies, concepts, prompt, solution, explanation, src] = r;
   return {
     id: `stat-${String(i + 1).padStart(3, "0")}`,
     category: "Statistics",
@@ -287,9 +367,7 @@ export const STATISTICS_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
     title,
     difficulty,
     estimatedMinutes: minutes,
-    source: "Interview Query",
-    sourceUrl: "https://www.interviewquery.com/questions",
-    sourceNote: "Concept drawn from common data interview themes; wording and worked answer are original to this app.",
+    ...(src ? SOURCE_BY_KEY[src] : DEFAULT_SOURCE),
     companyTags: companies ? companies.split(",") : [],
     frequencyScore: frequency,
     patternValue,

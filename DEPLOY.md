@@ -111,12 +111,49 @@ the server log instead of emailed. Fine for testing, useless for real users.
 
 ## Schema changes later
 
-Deliberately **not** part of the build — a deploy should not be able to alter a
-production database. When you change the schema, apply it yourself:
+The build applies **additive** schema changes automatically, via
+`scripts/deploy-migrate.mjs` in `vercel-build`.
+
+This reverses an earlier decision to keep all schema changes manual. That stance
+was safer in the abstract but failed in practice: shipping a commit that adds a
+column produced a deployment whose Prisma client expected a table that did not
+exist yet, so every page touching it returned a 500 until someone remembered to
+run a command. A production outage caused purely by ordering is worse than a
+build that keeps the database in step with the code it is deploying.
+
+The property that made the original rule worth having is preserved by a
+narrower guarantee: the sync runs **without** `--accept-data-loss`, so anything
+that would drop or narrow a column is refused. That fails the build, which
+leaves the previous deployment serving and the database untouched. A deploy can
+add to your database; it cannot take anything away.
+
+When a change genuinely needs to remove something, do it deliberately and by
+hand, then deploy:
 
 ```bash
 DATABASE_URL="postgresql://..." npx prisma db push
 ```
+
+### Content changes
+
+New questions are **not** loaded by the build — seeding hundreds of rows on
+every deploy is slow and pointless when the content has not changed. After
+adding or editing questions, run:
+
+```bash
+DATABASE_URL="postgresql://..." npm run deploy:update
+```
+
+That applies the schema and upserts both the Daily Practice bank and the Deep
+Dive library. It is idempotent and safe against a live database: accounts,
+progress, attempts and daily plans are never touched.
+
+> **Use `deploy:update`, not `deploy:prepare`, for routine updates.**
+> `deploy:prepare` additionally rebuilds the SQL practice sandbox, and unless
+> `PRACTICE_ROLE_PASSWORD` is set it rotates the `practice_ro` password. That
+> invalidates the `PRACTICE_DATABASE_URL` already configured in your host, and
+> SQL grading breaks until you paste the new one in. `deploy:prepare` is for
+> first-time setup, or when you deliberately want the sandbox rebuilt.
 
 ---
 

@@ -12,6 +12,13 @@ import { SESSION_COOKIE } from "@/lib/auth-shared";
 const PUBLIC_PATHS = ["/signin", "/signup", "/forgot", "/reset"];
 
 /**
+ * The landing page. `/` serves two things depending on the session — the
+ * dashboard when signed in, the public landing page when not — so it cannot be
+ * gated here; the page itself decides which to render.
+ */
+const PUBLIC_EXACT = ["/"];
+
+/**
  * Never redirected, in either direction. This is the route that clears a stale
  * session cookie, so bouncing it would trap the user in a loop.
  */
@@ -22,7 +29,9 @@ export function middleware(req: NextRequest) {
   if (ALWAYS_ALLOW.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.next();
   }
-  const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
+  const isPublic =
+    PUBLIC_EXACT.includes(pathname) ||
+    PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const hasSession = Boolean(req.cookies.get(SESSION_COOKIE)?.value);
 
   if (!hasSession && !isPublic) {
