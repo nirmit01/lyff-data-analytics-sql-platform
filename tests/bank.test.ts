@@ -63,6 +63,49 @@ describe("question bank integrity", () => {
     }
   });
 
+  it("teaches SQL at every difficulty, not only the hard end", () => {
+    // The bank was 49 Medium and 11 Hard against 17 Easy, so there was nowhere
+    // to start. A beginner opening a correlated subquery learns only that they
+    // cannot do SQL.
+    const sql = ALL_QUESTIONS.filter((q) => q.category === "SQL");
+    const count = (d: string) => sql.filter((q) => q.difficulty === d).length;
+
+    expect(count("Easy")).toBeGreaterThanOrEqual(40);
+    expect(count("Medium")).toBeGreaterThanOrEqual(40);
+    expect(count("Hard")).toBeGreaterThanOrEqual(10);
+    // No single band may dominate the category.
+    for (const d of ["Easy", "Medium", "Hard"]) {
+      expect(count(d), `${d} dominates SQL`).toBeLessThan(sql.length * 0.7);
+    }
+  });
+
+  it("covers SQL A to Z, including the LeetCode SQL 50 progression", () => {
+    const sqlTopics = new Set(
+      ALL_QUESTIONS.filter((q) => q.category === "SQL").map((q) => q.topic),
+    );
+    // The LeetCode SQL 50 sections, plus the ground it stops short of.
+    for (const topic of [
+      "sql-basics",
+      "sql-joins",
+      "sql-aggregation",
+      "sql-subqueries",
+      "sql-strings",
+      "sql-case",
+      "sql-nulls",
+      "sql-dates",
+      "sql-window",
+      "sql-cte",
+      "sql-recursive",
+      "sql-sets",
+      "sql-pivot",
+      "sql-dedup",
+      "sql-performance",
+      "sql-analytics",
+    ]) {
+      expect(sqlTopics.has(topic), `SQL bank has nothing on ${topic}`).toBe(true);
+    }
+  });
+
   it("keeps estimated times inside the sane range", () => {
     for (const q of ALL_QUESTIONS) {
       expect(q.estimatedMinutes, q.id).toBeGreaterThanOrEqual(10);

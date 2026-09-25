@@ -135,7 +135,11 @@ export const DEFAULT_SLOTS: { slot: Slot; count: number }[] = [
  * the user picked. See `slotsForCategories`.
  */
 export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
-  "Data Analyst": DEFAULT_SLOTS.filter((s) => s.slot.label !== "DSA").concat([
+  // SQL twice, because it is the skill this interview is actually decided on
+  // and the bank is now deep enough to give two genuinely different questions
+  // a day without repeating a topic.
+  "Data Analyst": DEFAULT_SLOTS.filter((s) => s.slot.label !== "DSA" && s.slot.label !== "SQL").concat([
+    { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
     { slot: { label: "DSA", categories: ["DSA"] }, count: 1 },
   ]),
   "Data Science": [
@@ -183,13 +187,48 @@ export function slotsForCategories(categories: string[]): { slot: Slot; count: n
  * budget). These are ceilings rather than exact quotas, so the scheduler still
  * follows the priority score — it just cannot pile everything into one band.
  */
-const DIFFICULTY_SHARE: Record<Difficulty, number> = { Easy: 0.45, Medium: 0.7, Hard: 0.35 };
+const DIFFICULTY_SHARE: Record<DifficultyMode, Record<Difficulty, number>> = {
+  balanced: { Easy: 0.45, Medium: 0.7, Hard: 0.35 },
+  // Chosen by someone building up. Hard is allowed to appear, but only just.
+  "easy-first": { Easy: 0.9, Medium: 0.5, Hard: 0.15 },
+  // Chosen by someone a fortnight from a loop who wants the real thing.
+  "interview-hard": { Easy: 0.2, Medium: 0.6, Hard: 0.8 },
+};
 
-function difficultyCaps(slotCount: number): Record<Difficulty, number> {
+/**
+ * The minimum each band should reach before the day stops steering toward it.
+ *
+ * Deliberately not the mirror of DIFFICULTY_SHARE, whose values sum past 1
+ * because they are ceilings that are allowed to overlap. Treating those as
+ * floors would over-constrain the day. These are modest guarantees: that a
+ * balanced session warms up and still finishes on something hard, and — more
+ * importantly — that choosing a mode actually changes the day.
+ *
+ * `difficultyMode` previously only moved `difficultyFit`, which is a tenth of
+ * the priority score. Setting "easy-first" therefore shifted a day by a few
+ * points and still served Hard questions, which makes the setting a lie. Caps
+ * and floors are the levers that bind.
+ */
+function difficultyFloors(slotCount: number, mode: DifficultyMode): Record<Difficulty, number> {
+  if (mode === "easy-first") {
+    return { Easy: Math.max(2, Math.round(0.6 * slotCount)), Medium: 1, Hard: 0 };
+  }
+  if (mode === "interview-hard") {
+    return { Easy: 0, Medium: 1, Hard: Math.max(2, Math.round(0.4 * slotCount)) };
+  }
   return {
-    Easy: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Easy * slotCount)),
-    Medium: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Medium * slotCount)),
-    Hard: Math.max(1, Math.ceil(DIFFICULTY_SHARE.Hard * slotCount)),
+    Easy: Math.max(1, Math.round(0.25 * slotCount)),
+    Medium: 1,
+    Hard: slotCount >= 4 ? 1 : 0,
+  };
+}
+
+function difficultyCaps(slotCount: number, mode: DifficultyMode): Record<Difficulty, number> {
+  const share = DIFFICULTY_SHARE[mode] ?? DIFFICULTY_SHARE.balanced;
+  return {
+    Easy: Math.max(1, Math.ceil(share.Easy * slotCount)),
+    Medium: Math.max(1, Math.ceil(share.Medium * slotCount)),
+    Hard: Math.max(1, Math.ceil(share.Hard * slotCount)),
   };
 }
 
@@ -419,7 +458,7 @@ export function generatePlan(
   const usedPatterns = new Set<string>();
   let remaining = budget;
 
-  const caps = difficultyCaps(slots.length);
+  const caps = difficultyCaps(slots.length, opts.difficultyMode);
   const takenByDifficulty: Record<Difficulty, number> = { Easy: 0, Medium: 0, Hard: 0 };
 
   const isDue = (q: SchedulerQuestion) =>
@@ -442,6 +481,25 @@ export function generatePlan(
   /** Over its share of the day already? Then it has to be clearly better to win. */
   const difficultyPenalty = (q: SchedulerQuestion) =>
     takenByDifficulty[q.difficulty] >= caps[q.difficulty] ? 55 : 0;
+
+  /**
+   * The mirror of the cap: a band nobody has filled yet gets a push.
+   *
+   * Without this the caps were a ceiling with no floor, so nothing ever pulled
+   * a day TOWARD a mix — it only stopped one band running away. `difficultyFit`
+   * was supposed to do the pulling, but it is a tenth of the score, so an Easy
+   * question's fit advantage is worth about 2.5 points while a high-frequency
+   * Medium wins roughly 9 on frequency and pattern value alone. The result was
+   * a fortnight of Data Analyst days containing 24 Medium questions and one
+   * Easy, with fifty-odd Easy questions sitting unused in the bank.
+   *
+   * Sized to match the penalty, and it stops as soon as the band reaches its
+   * floor, so it shapes the opening of a day and then gets out of the way. It
+   * changes which candidate wins a slot, never which slots exist.
+   */
+  const floors = difficultyFloors(slots.length, opts.difficultyMode);
+  const difficultyBoost = (q: SchedulerQuestion) =>
+    takenByDifficulty[q.difficulty] < floors[q.difficulty] ? 50 : 0;
 
   /**
    * Large enough to outrank any combination of priority, review boost and
@@ -522,6 +580,7 @@ export function generatePlan(
         if (q.pattern && usedPatterns.has(q.pattern) && !isDue(q)) score -= 45;
         // Keep the day's easy/medium/hard mix inside its bands.
         score -= difficultyPenalty(q);
+        score += difficultyBoost(q);
         score -= replacedPenalty(q);
         // Budget fit: mild nudge toward questions that actually use the slot.
         const ratio = q.estimatedMinutes / Math.max(1, fairShare);
@@ -569,6 +628,7 @@ export function generatePlan(
         let score = effectiveScore(q, opts);
         if (q.pattern && usedPatterns.has(q.pattern) && !isDue(q)) score -= 45;
         score -= difficultyPenalty(q);
+        score += difficultyBoost(q);
         score -= replacedPenalty(q);
         // Keep the day varied: each question already taken from a category
         // makes another one from that category markedly less attractive.

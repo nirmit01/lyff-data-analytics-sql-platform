@@ -101,6 +101,12 @@ export const TOPICS: SeedTopic[] = [
   { slug: "sql-case", name: "CASE WHEN and Conditional Logic", category: "SQL", weight: 82 },
   { slug: "sql-sets", name: "Set Operations", category: "SQL", weight: 55 },
   { slug: "sql-analytics", name: "Business Analytics SQL", category: "SQL", weight: 96 },
+  // The rest of the alphabet: the areas a "SQL A to Z" sweep is expected to
+  // cover and that the original bank never reached.
+  { slug: "sql-recursive", name: "Recursive CTEs and Hierarchies", category: "SQL", weight: 72 },
+  { slug: "sql-pivot", name: "Pivot and Unpivot", category: "SQL", weight: 78 },
+  { slug: "sql-dedup", name: "Deduplication and Data Quality", category: "SQL", weight: 86 },
+  { slug: "sql-performance", name: "Indexes and Query Performance", category: "SQL", weight: 80 },
 
   // ---- Probability ----
   { slug: "prob-basics", name: "Basic Probability", category: "Probability", weight: 90 },

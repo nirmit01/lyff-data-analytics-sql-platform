@@ -20,7 +20,7 @@ employees(emp_id, name, manager_id, department, salary, hire_date)
 subscriptions(sub_id, user_id, started_on, ended_on, mrr, tier)
 campaigns(campaign_id, name, channel, spend, start_date, end_date)`;
 
-type Row = [
+export type SqlRow = [
   topic: string,
   title: string,
   difficulty: "Easy" | "Medium" | "Hard",
@@ -36,7 +36,7 @@ type Row = [
   sourceUrl?: string,
 ];
 
-const ROWS: Row[] = [
+const ROWS: SqlRow[] = [
   // ---------------- BASICS ----------------
   ["sql-basics", "Active users in a country", "Easy", 15, 78, 70, "amazon,flipkart", "SELECT,WHERE,filtering",
     "List the name and email of every user who signed up in India during 2024, newest first.",
@@ -372,29 +372,43 @@ const ROWS: Row[] = [
     "Guard the divide. Products with no recent sales give an infinite cover, which should surface as NULL rather than an error."],
 ];
 
-export const SQL_QUESTIONS: SeedQuestion[] = ROWS.map((r, i) => {
-  const [topic, title, difficulty, minutes, frequency, patternValue, companies, skills, prompt, solution, explanation, sourceName, sourceUrl] = r;
-  return {
-    id: `sql-${String(i + 1).padStart(3, "0")}`,
-    category: "SQL",
-    topic,
-    title,
-    difficulty,
-    estimatedMinutes: minutes,
-    source: sourceName ?? "Ace the Data Science Interview",
-    sourceUrl: sourceUrl ?? "https://www.acethedatascienceinterview.com",
-    sourceNote:
-      sourceName === "LeetCode SQL 50"
-        ? "Concept drawn from the LeetCode SQL 50 study plan. Prompt and solution written for this app."
-        : "Original problem written for this app against the shared practice schema, informed by common interview patterns.",
-    companyTags: companies ? companies.split(",") : [],
-    frequencyScore: frequency,
-    patternValue,
-    conceptCoverage: Math.round((frequency + patternValue) / 2),
-    skillsTested: skills.split(","),
-    concepts: skills.split(","),
-    prompt,
-    solution,
-    explanation,
-  };
-});
+/**
+ * Turn an authored row into a bank question.
+ *
+ * Exported so the A-to-Z set in `sql-foundations.ts` produces records that are
+ * identical in shape and sourcing to these — the split between the two files is
+ * about which curriculum a question belongs to, not about how it is built.
+ *
+ * `idPrefix` keeps the two files' ids from colliding.
+ */
+export function buildSqlQuestions(rows: SqlRow[], idPrefix: string): SeedQuestion[] {
+  return rows.map((r, i) => {
+    const [topic, title, difficulty, minutes, frequency, patternValue, companies, skills, prompt, solution, explanation, sourceName, sourceUrl] = r;
+    return {
+      id: `${idPrefix}-${String(i + 1).padStart(3, "0")}`,
+      category: "SQL",
+      topic,
+      title,
+      difficulty,
+      estimatedMinutes: minutes,
+      source: sourceName ?? "Ace the Data Science Interview",
+      sourceUrl: sourceUrl ?? "https://www.acethedatascienceinterview.com",
+      sourceNote:
+        sourceName === "LeetCode SQL 50"
+          ? "Concept drawn from the LeetCode SQL 50 study plan. Prompt and solution written for this app."
+          : "Original problem written for this app against the shared practice schema, informed by common interview patterns.",
+      companyTags: companies ? companies.split(",") : [],
+      frequencyScore: frequency,
+      patternValue,
+      conceptCoverage: Math.round((frequency + patternValue) / 2),
+      skillsTested: skills.split(","),
+      concepts: skills.split(","),
+      prompt,
+      solution,
+      explanation,
+    };
+  });
+}
+
+export const SQL_QUESTIONS: SeedQuestion[] = buildSqlQuestions(ROWS, "sql");
+

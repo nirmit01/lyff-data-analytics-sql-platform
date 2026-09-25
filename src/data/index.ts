@@ -1,5 +1,6 @@
 import { DSA_QUESTIONS } from "./dsa";
 import { SQL_QUESTIONS } from "./sql";
+import { SQL_FOUNDATION_QUESTIONS } from "./sql-foundations";
 import { PROBABILITY_QUESTIONS } from "./probability";
 import { STATISTICS_QUESTIONS } from "./statistics";
 import { ML_QUESTIONS } from "./ml";
@@ -19,6 +20,7 @@ export { SQL_PRACTICE_SCHEMA } from "./sql";
 export const ALL_QUESTIONS: SeedQuestion[] = [
   ...DSA_QUESTIONS,
   ...SQL_QUESTIONS,
+  ...SQL_FOUNDATION_QUESTIONS,
   ...PROBABILITY_QUESTIONS,
   ...STATISTICS_QUESTIONS,
   ...ML_QUESTIONS,
