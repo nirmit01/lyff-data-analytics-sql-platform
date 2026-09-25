@@ -25,7 +25,7 @@ export type Difficulty = "Easy" | "Medium" | "Hard";
 /** Hard caps on how large each bank is allowed to grow. Enforced by the seeder. */
 export const CATEGORY_CAPS: Record<Category, number> = {
   DSA: 300,
-  SQL: 100,
+  SQL: 220, // full A-to-Z curriculum incl. the LeetCode SQL 50 topics
   Probability: 100,
   Statistics: 100,
   ML: 120, // ML + Python share the "ML/Python" daily slot

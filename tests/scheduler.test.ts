@@ -255,6 +255,40 @@ describe("plan composition", () => {
     }
   });
 
+  it("gives a balanced day at least one question of every difficulty", () => {
+    // The caps were a ceiling with no floor, so nothing pulled a day toward a
+    // mix. Fourteen simulated Data Analyst days produced 24 Medium questions
+    // and a single Easy one, while fifty-odd Easy questions sat unused.
+    const plan = generatePlan(bank(), opts({ minMinutes: 120 }));
+    for (const d of ["Easy", "Medium", "Hard"]) {
+      expect(
+        plan.tasks.some((t) => t.question.difficulty === d),
+        `a balanced day contains no ${d} question`,
+      ).toBe(true);
+    }
+  });
+
+  it("honours easy-first by actually withholding Hard questions", () => {
+    // difficultyMode used to move only difficultyFit, a tenth of the score, so
+    // choosing easy-first still served Hard questions and the setting was a lie.
+    const plan = generatePlan(bank(), opts({ difficultyMode: "easy-first", minMinutes: 120 }));
+    const hard = plan.tasks.filter((t) => t.question.difficulty === "Hard").length;
+    const easy = plan.tasks.filter((t) => t.question.difficulty === "Easy").length;
+
+    expect(hard, "easy-first served Hard questions").toBe(0);
+    expect(easy).toBeGreaterThanOrEqual(2);
+    expect(easy).toBeGreaterThan(plan.tasks.length / 3);
+  });
+
+  it("honours interview-hard by leading with Hard questions", () => {
+    const plan = generatePlan(bank(), opts({ difficultyMode: "interview-hard", minMinutes: 120 }));
+    const hard = plan.tasks.filter((t) => t.question.difficulty === "Hard").length;
+    expect(hard).toBeGreaterThanOrEqual(2);
+    expect(hard).toBeGreaterThan(
+      plan.tasks.filter((t) => t.question.difficulty === "Easy").length,
+    );
+  });
+
   it("lands inside the 120-150 minute band", () => {
     const plan = generatePlan(bank(), opts({ dailyMinutes: 150, minMinutes: 120 }));
     expect(plan.totalMinutes).toBeLessThanOrEqual(150);
