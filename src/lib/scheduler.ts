@@ -168,6 +168,26 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
 };
 
 /**
+ * Drop questions another track already scheduled today.
+ *
+ * A hard exclusion rather than a score penalty: seeing the same question twice
+ * in one day because it happens to belong to two of your tracks is never what
+ * you wanted.
+ *
+ * The fallback matters. A narrow Custom track — say SQL only — can have its
+ * entire pool already used by another track, and an empty pool would produce a
+ * blank day. A repeated question is a much smaller failure than no plan at all,
+ * so in that corner the exclusion yields.
+ */
+export function withoutAlreadyScheduled<T extends { id: string }>(
+  scoped: T[],
+  alreadyToday: Set<string>,
+): T[] {
+  const unscheduled = scoped.filter((q) => !alreadyToday.has(q.id));
+  return unscheduled.length > 0 ? unscheduled : scoped;
+}
+
+/**
  * A day built from an arbitrary set of categories, for the Custom track.
  *
  * One slot per chosen category keeps the mix even; with only a couple of
