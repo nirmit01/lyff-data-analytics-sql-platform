@@ -7,6 +7,7 @@ import { SolutionReveal } from "@/components/solution-reveal";
 import { VerificationBadge } from "@/components/answer-panel";
 import { PracticePanel } from "@/components/practice-panel";
 import { PRACTICE_DDL } from "@/lib/practice-db";
+import { ExpectedOutput } from "@/components/expected-output";
 import {
   CATEGORY_CLASS,
   DIFFICULTY_CLASS,
@@ -123,6 +124,10 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
                 <p className="text-sm leading-relaxed text-muted-foreground">{q.assumptions}</p>
               </CardContent>
             </Card>
+          )}
+
+          {q.category === "SQL" && (
+            <ExpectedOutput expectedShape={q.expectedShape} solution={q.solution} />
           )}
 
           {q.verification !== "self" && (

@@ -5,6 +5,15 @@ import { runUserQuery } from "../src/lib/practice-db";
 
 const prisma = new PrismaClient();
 
+/** Render one result cell for the stored sample, without timezone surprises. */
+function displayValue(v: unknown): unknown {
+  if (!(v instanceof Date)) return v;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const date = `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}`;
+  const midnight = v.getHours() === 0 && v.getMinutes() === 0 && v.getSeconds() === 0;
+  return midnight ? date : `${date} ${pad(v.getHours())}:${pad(v.getMinutes())}`;
+}
+
 async function main() {
   console.log("Validating question bank...");
   const { ok, errors, counts } = validateBank();
@@ -61,6 +70,16 @@ async function main() {
   }
 
   const verification = new Map<string, string>();
+  /**
+   * The shape each SQL solution returns, captured while we are already running
+   * it to decide the grading mode.
+   *
+   * Showing this BEFORE the question is answered turns "guess which columns I
+   * wanted" into "produce this". It is derived rather than authored, so it
+   * cannot drift away from the solution the way a hand-written note would.
+   */
+  const shapes = new Map<string, string>();
+  const SAMPLE_ROWS = 3;
   let sqlVerifiable = 0;
   for (const q of ALL_QUESTIONS) {
     if (answerKeys[q.id]) {
@@ -71,6 +90,22 @@ async function main() {
       const res = await runUserQuery(q.solution);
       if (res.ok && res.rowCount > 0) {
         verification.set(q.id, "sql");
+        shapes.set(
+          q.id,
+          JSON.stringify({
+            columns: res.columns,
+            // Dates arrive as JS Date objects and JSON.stringify would render
+            // them as UTC instants — so a January bucket built from local
+            // midnight displays as "2023-12-31T19:00:00Z", which reads as the
+            // wrong month entirely. Format from the local parts the value was
+            // built from, and keep a time only when there is one.
+
+            // A handful of rows is a worked example; the whole result would be
+            // the answer, and the point is to show the format, not give it away.
+            rows: res.allRows.slice(0, SAMPLE_ROWS).map((r) => r.map(displayValue)),
+            totalRows: res.rowCount,
+          }),
+        );
         sqlVerifiable++;
         continue;
       }
@@ -115,6 +150,7 @@ async function main() {
     const spec = answerKeys[q.id];
     const data = {
       verification: verification.get(q.id) ?? "self",
+      expectedShape: shapes.get(q.id) ?? null,
       answerSpec: spec ? JSON.stringify(spec) : null,
       category: q.category,
       title: q.title,
