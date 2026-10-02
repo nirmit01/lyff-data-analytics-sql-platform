@@ -6,6 +6,7 @@ import {
   type SchedulerOptions,
   type SchedulerQuestion,
   type SwapRequest,
+  withoutAlreadyScheduled,
 } from "./scheduler";
 import { applyAttempt, EMPTY_PROGRESS, rollUpMastery, type Outcome } from "./mastery";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
@@ -137,11 +138,13 @@ export async function carriedOverQuestionIds(
   beforeDate: string,
   track: string,
 ): Promise<string[]> {
-  const previous = await prisma.dailyPlan.findFirst({
+  const recent = await prisma.dailyPlan.findMany({
     where: { userId, track, date: { lt: beforeDate } },
     orderBy: { date: "desc" },
+    take: CARRY_LIMIT,
     include: { tasks: { select: { questionId: true, status: true } } },
   });
+  const previous = recent[0];
   if (!previous) return [];
 
   const unfinished = previous.tasks.filter((t) => t.status !== "done").map((t) => t.questionId);
@@ -153,12 +156,51 @@ export async function carriedOverQuestionIds(
     where: {
       userId,
       questionId: { in: unfinished },
-      status: { in: ["solved", "solved_quickly", "solved_with_hint", "mastered"] },
+      status: { in: SOLVED_STATUSES },
     },
     select: { questionId: true },
   });
   const solvedIds = new Set(solved.map((s) => s.questionId));
-  return unfinished.filter((id) => !solvedIds.has(id));
+
+  const stale = stuckQuestionIds(recent);
+  return unfinished.filter((id) => !solvedIds.has(id) && !stale.has(id));
+}
+
+/**
+ * How many days running an untouched question keeps its guaranteed slot.
+ *
+ * Carrying unfinished work forward is the point — it is what stops you quietly
+ * abandoning the hard ones. Carrying it forward FOREVER is a different thing:
+ * one skipped question pins a slot every day for the rest of time, and since
+ * 759 of the 982 questions are self-graded — no answer box, so finishing them
+ * means remembering to click how it went — a day you simply did not sit down
+ * for poisons every day after it. Real data had four questions pinned three
+ * days running on one account, which is exactly the "same questions every day"
+ * complaint.
+ */
+const CARRY_LIMIT = 3;
+
+/**
+ * Questions that have been carried unfinished for CARRY_LIMIT days running.
+ *
+ * They lose the guaranteed slot, not their place in the bank: the scheduler
+ * still ranks them normally, and an untouched question scores well on weakness,
+ * so a genuinely important one comes back on its own merits rather than by
+ * sitting in the pinned list indefinitely.
+ */
+export function stuckQuestionIds(
+  recent: { tasks: { questionId: string; status: string }[] }[],
+): Set<string> {
+  if (recent.length < CARRY_LIMIT) return new Set();
+
+  const stuck = new Set<string>();
+  for (const { questionId } of recent[0].tasks) {
+    const everyDay = recent.every((plan) =>
+      plan.tasks.some((t) => t.questionId === questionId && t.status !== "done"),
+    );
+    if (everyDay) stuck.add(questionId);
+  }
+  return stuck;
 }
 
 export async function dayNumberFor(userId: string, date = new Date()): Promise<number> {
@@ -189,11 +231,85 @@ const planIncludeFor = (userId: string) =>
 
 export type FullPlan = NonNullable<Awaited<ReturnType<typeof findPlan>>>;
 
+/**
+ * The statuses that mean the question is done with.
+ *
+ * Kept in one place because three separate things depend on agreeing: the
+ * scheduler's exclusion, the carry-forward check, and the reconciliation below.
+ * They had drifted into three copies of the same array.
+ */
+export const SOLVED_STATUSES = ["solved", "solved_quickly", "solved_with_hint", "mastered"];
+
 export async function findPlan(userId: string, date: string, track: string) {
   return prisma.dailyPlan.findUnique({
     where: { userId_date_track: { userId, date, track } },
     include: planIncludeFor(userId),
   });
+}
+
+/**
+ * Everything this user already has scheduled today on their OTHER tracks.
+ *
+ * A plan is generated per track, and each generation only knew about questions
+ * solved BEFORE it ran — never about what a sibling track had just scheduled.
+ * Because SQL and statistics deliberately appear in several tracks, the same
+ * question landed in two or three of the day's plans at once: one real account
+ * had `stat-020` sitting in Business Analyst, Data Science and Product
+ * Management on the same date. Solve it in one, switch track, and there it is
+ * again — which is exactly the "I already solved this" complaint.
+ */
+async function questionIdsScheduledToday(
+  userId: string,
+  date: string,
+  exceptTrack: string,
+): Promise<Set<string>> {
+  const others = await prisma.dailyPlan.findMany({
+    where: { userId, date, track: { not: exceptTrack } },
+    select: { tasks: { select: { questionId: true } } },
+  });
+  return new Set(others.flatMap((p) => p.tasks.map((t) => t.questionId)));
+}
+
+/**
+ * Mark tasks done whose question has since been solved somewhere else.
+ *
+ * A plan is a snapshot taken when it was generated. Solving a question from its
+ * own page, or from another track's plan for the same day, updates progress but
+ * leaves this plan's copy sitting at "pending" forever — so the day never
+ * completes and the question reads as outstanding work you have already done.
+ *
+ * Reconciling on read keeps the stored plan honest rather than papering over it
+ * in the UI, which means the completion count and the carry-forward both agree.
+ */
+async function reconcileSolvedTasks(userId: string, plan: FullPlan): Promise<FullPlan> {
+  const pending = plan.tasks.filter((t) => t.status !== "done").map((t) => t.questionId);
+  if (pending.length === 0) return plan;
+
+  const solved = await prisma.userProgress.findMany({
+    where: { userId, questionId: { in: pending }, status: { in: SOLVED_STATUSES } },
+    select: { questionId: true },
+  });
+  if (solved.length === 0) return plan;
+
+  await prisma.dailyTask.updateMany({
+    where: {
+      planId: plan.id,
+      questionId: { in: solved.map((s) => s.questionId) },
+      status: { not: "done" },
+    },
+    data: { status: "done" },
+  });
+
+  // completeTask closes a plan once nothing is left; a plan finished this way
+  // has to be closed here too, or it stays "active" with every task done.
+  const stillOpen = await prisma.dailyTask.count({
+    where: { planId: plan.id, status: { not: "done" } },
+  });
+  if (stillOpen === 0 && plan.status !== "completed") {
+    await prisma.dailyPlan.update({ where: { id: plan.id }, data: { status: "completed" } });
+  }
+
+  return (await findPlan(userId, plan.date, plan.track)) ?? plan;
 }
 
 export type TrackConfig = { dailyMinutes: number; focusCategories: string[] };
@@ -243,7 +359,7 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
   const date = dateKey();
   const track = trackArg ?? (await activeTrackFor(userId));
   const existing = await findPlan(userId, date, track);
-  if (existing && !force) return existing;
+  if (existing && !force) return reconcileSolvedTasks(userId, existing);
 
   const [allQuestions, baseOpts, dayNumber, carriedOver, config] = await Promise.all([
     loadSchedulerQuestions(userId),
@@ -252,6 +368,8 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
     force ? Promise.resolve([]) : carriedOverQuestionIds(userId, date, track),
     trackSettings(userId, track),
   ]);
+
+  const alreadyToday = await questionIdsScheduledToday(userId, date, track);
 
   /**
    * What this track is allowed to draw from.
@@ -267,10 +385,12 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
           (c) => config.focusCategories.length === 0 || config.focusCategories.includes(c),
         );
 
-  const questions =
+  const scoped =
     trackCategories.length > 0
       ? allQuestions.filter((q) => trackCategories.includes(q.category))
       : allQuestions;
+
+  const questions = withoutAlreadyScheduled(scoped, alreadyToday);
 
   /**
    * Everything rerolled today, accumulated.
