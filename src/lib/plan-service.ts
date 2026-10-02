@@ -138,11 +138,13 @@ export async function carriedOverQuestionIds(
   beforeDate: string,
   track: string,
 ): Promise<string[]> {
-  const previous = await prisma.dailyPlan.findFirst({
+  const recent = await prisma.dailyPlan.findMany({
     where: { userId, track, date: { lt: beforeDate } },
     orderBy: { date: "desc" },
+    take: CARRY_LIMIT,
     include: { tasks: { select: { questionId: true, status: true } } },
   });
+  const previous = recent[0];
   if (!previous) return [];
 
   const unfinished = previous.tasks.filter((t) => t.status !== "done").map((t) => t.questionId);
@@ -159,7 +161,46 @@ export async function carriedOverQuestionIds(
     select: { questionId: true },
   });
   const solvedIds = new Set(solved.map((s) => s.questionId));
-  return unfinished.filter((id) => !solvedIds.has(id));
+
+  const stale = stuckQuestionIds(recent);
+  return unfinished.filter((id) => !solvedIds.has(id) && !stale.has(id));
+}
+
+/**
+ * How many days running an untouched question keeps its guaranteed slot.
+ *
+ * Carrying unfinished work forward is the point — it is what stops you quietly
+ * abandoning the hard ones. Carrying it forward FOREVER is a different thing:
+ * one skipped question pins a slot every day for the rest of time, and since
+ * 759 of the 982 questions are self-graded — no answer box, so finishing them
+ * means remembering to click how it went — a day you simply did not sit down
+ * for poisons every day after it. Real data had four questions pinned three
+ * days running on one account, which is exactly the "same questions every day"
+ * complaint.
+ */
+const CARRY_LIMIT = 3;
+
+/**
+ * Questions that have been carried unfinished for CARRY_LIMIT days running.
+ *
+ * They lose the guaranteed slot, not their place in the bank: the scheduler
+ * still ranks them normally, and an untouched question scores well on weakness,
+ * so a genuinely important one comes back on its own merits rather than by
+ * sitting in the pinned list indefinitely.
+ */
+export function stuckQuestionIds(
+  recent: { tasks: { questionId: string; status: string }[] }[],
+): Set<string> {
+  if (recent.length < CARRY_LIMIT) return new Set();
+
+  const stuck = new Set<string>();
+  for (const { questionId } of recent[0].tasks) {
+    const everyDay = recent.every((plan) =>
+      plan.tasks.some((t) => t.questionId === questionId && t.status !== "done"),
+    );
+    if (everyDay) stuck.add(questionId);
+  }
+  return stuck;
 }
 
 export async function dayNumberFor(userId: string, date = new Date()): Promise<number> {
