@@ -109,6 +109,11 @@ model Question {
   /// BI, Tableau, Root Cause). Holds the DeepDiveContent id they came from, so
   /// the question page can link back to the concepts and citations behind it,
   /// and solving one can mark the library item done.
+  /// JSON {columns, rows}: the shape the reference solution returns, captured
+  /// at seed time by actually running it. Shown before you answer, so the task
+  /// is "produce THIS" rather than "guess which columns I wanted".
+  expectedShape String?
+
   deepDiveId String? @unique
 
   companies QuestionCompany[]
