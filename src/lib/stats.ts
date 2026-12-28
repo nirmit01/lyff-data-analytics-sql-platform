@@ -11,6 +11,7 @@ import { coveragePct, readinessScore, rollUpMastery } from "./mastery";
 import { addDays, dateKey, startOfDay, userZone } from "./clock";
 import { loadMasteryMaps } from "./plan-service";
 import { questionsVisibleTo } from "./retired";
+import { STREAK_OUTCOMES, streakFrom } from "./streak";
 
 export type CategoryProgress = {
   category: string;
@@ -135,38 +136,18 @@ export async function currentStreak(
 ): Promise<{ current: number; longest: number; lastActive: string | null }> {
   const attempts = await prisma.attempt.findMany({
     where: { userId },
-    select: { createdAt: true },
+    select: { createdAt: true, outcome: true },
     orderBy: { createdAt: "desc" },
   });
   if (attempts.length === 0) return { current: 0, longest: 0, lastActive: null };
 
   const zone = await userZone();
-  const days = [...new Set(attempts.map((a) => dateKey(a.createdAt, zone)))].sort().reverse();
-  const today = dateKey(new Date(), zone);
-  const yesterday = addDays(today, -1);
-
-  let current = 0;
-  if (days[0] === today || days[0] === yesterday) {
-    current = 1;
-    for (let i = 1; i < days.length; i++) {
-      const prev = new Date(days[i - 1] + "T00:00:00");
-      const cur = new Date(days[i] + "T00:00:00");
-      if ((prev.getTime() - cur.getTime()) / 86_400_000 === 1) current++;
-      else break;
-    }
-  }
-
-  let longest = 1;
-  let run = 1;
-  for (let i = 1; i < days.length; i++) {
-    const prev = new Date(days[i - 1] + "T00:00:00");
-    const cur = new Date(days[i] + "T00:00:00");
-    if ((prev.getTime() - cur.getTime()) / 86_400_000 === 1) run++;
-    else run = 1;
-    longest = Math.max(longest, run);
-  }
-
-  return { current, longest, lastActive: days[0] };
+  const solved = attempts.filter((a) => (STREAK_OUTCOMES as string[]).includes(a.outcome));
+  return {
+    ...streakFrom(solved.map((a) => dateKey(a.createdAt, zone)), dateKey(new Date(), zone)),
+    // Any answer at all, solved or not: this says whether the user has started.
+    lastActive: dateKey(attempts[0].createdAt, zone),
+  };
 }
 
 export type Overview = {
