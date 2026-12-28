@@ -252,3 +252,55 @@ describe("slots that take turns", () => {
     }
   });
 });
+
+describe("the mix on the other tracks", () => {
+  const count = (days: { category: string }[][], category: string) =>
+    days.flat().filter((q) => q.category === category).length;
+  const daysWith = (days: { category: string }[][], category: string) =>
+    days.filter((day) => day.some((q) => q.category === category)).length;
+
+  it("gives a long Data Science day two ML questions and still two DSA", () => {
+    for (const day of fortnight("Data Science", 150)) {
+      expect(day.filter((q) => q.category === "ML")).toHaveLength(2);
+      expect(day.filter((q) => q.category === "DSA")).toHaveLength(2);
+    }
+  });
+
+  it("gives Statistics twice as many Data Science days as Probability, dropping neither", () => {
+    const days = fortnight("Data Science", 120);
+    expect(daysWith(days, "Statistics")).toBeGreaterThan(daysWith(days, "Probability"));
+    expect(daysWith(days, "Probability")).toBeGreaterThanOrEqual(4);
+  });
+
+  it("gives a long Product Management day clearly more Product than SQL", () => {
+    const days = fortnight("Product Management", 150);
+    expect(days[0].filter((q) => q.category === "Product")).toHaveLength(3);
+    expect(count(days, "Product")).toBeGreaterThan(1.5 * count(days, "SQL"));
+  });
+
+  it("stops the extra Product question while a fortnight's worth is left", () => {
+    const all = bank("Product Management", new Set());
+    const product = all.filter((q) => q.category === "Product");
+    const nearlyDone = new Set(product.slice(28).map((q) => q.id));
+    const plan = generatePlan(bank("Product Management", nearlyDone), {
+      dailyMinutes: 150,
+      minMinutes: 120,
+      difficultyMode: "balanced",
+      targetCompanies: [],
+      today: new Date(2026, 7, 1),
+      patternMastery: {},
+      topicMastery: {},
+      track: "Product Management",
+    });
+    expect(plan.tasks.filter((t) => t.question.category === "Product")).toHaveLength(2);
+  });
+
+  it("alternates Power BI with Tableau, and Root Cause with Statistics, for a Business Analyst", () => {
+    for (const minutes of [90, 120, 150]) {
+      const days = fortnight("Business Analyst", minutes);
+      for (const topic of ["Power BI", "Tableau", "Root Cause", "Statistics"]) {
+        expect(daysWith(days, topic), `${topic} at ${minutes} minutes`).toBe(7);
+      }
+    }
+  });
+});
