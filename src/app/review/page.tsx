@@ -1,4 +1,5 @@
 import { formatDuration, trackPerformance, weeklyReview } from "@/lib/stats";
+import { ProgressTabs } from "@/components/progress-tabs";
 import { Card, CardContent, CardHeader, CardTitle, Meter, Stat } from "@/components/ui";
 import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
 import { requireUserPage } from "@/lib/auth";
@@ -20,9 +21,9 @@ export default async function ReviewPage() {
 
   return (
     <div className="space-y-6">
+      <ProgressTabs active="/review" />
+
       <div>
-        <div className="stat-label">Insight</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Weekly Review</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {thisWeek.weekStart} → {thisWeek.weekEnd}
         </p>

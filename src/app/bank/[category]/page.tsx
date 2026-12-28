@@ -2,9 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUserPage } from "@/lib/auth";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Meter } from "@/components/ui";
+import { ArrowRight, Check } from "lucide-react";
+import { Badge, Button, Meter } from "@/components/ui";
+import { BankFilters } from "@/components/bank-filters";
 import {
-  CATEGORY_CLASS,
   CATEGORY_FROM_SLUG,
   DD_SECTION_FOR_CATEGORY,
   DIFFICULTY_CLASS,
@@ -43,7 +44,6 @@ export default async function BankPage({ params, searchParams }: Props) {
     category,
     ...(filters.topic ? { topic: { slug: filters.topic } } : {}),
     ...(filters.difficulty ? { difficulty: filters.difficulty } : {}),
-    ...(filters.q ? { title: { contains: filters.q } } : {}),
   };
 
   const [questions, topics, total] = await Promise.all([
@@ -62,117 +62,103 @@ export default async function BankPage({ params, searchParams }: Props) {
     prisma.question.count({ where: { category } }),
   ]);
 
-  const filtered = filters.status
-    ? questions.filter((q) => matchesStatus(q.progress[0]?.status ?? "not_started", filters.status!))
-    : questions;
+  // Searched here rather than in the query: SQLite and Postgres disagree on
+  // case sensitivity, and people do not expect search to care.
+  const needle = filters.q?.trim().toLowerCase();
+  const filtered = questions.filter(
+    (q) =>
+      (!needle || q.title.toLowerCase().includes(needle)) &&
+      (!filters.status || matchesStatus(q.progress[0]?.status ?? "not_started", filters.status)),
+  );
 
   const solved = questions.filter((q) => SOLVED_STATUSES.has(q.progress[0]?.status ?? "")).length;
-
-  const linkFor = (patch: Record<string, string | undefined>) => {
-    const p = new URLSearchParams();
-    const merged = { ...filters, ...patch };
-    for (const [k, v] of Object.entries(merged)) if (v) p.set(k, v);
-    const qs = p.toString();
-    return `/bank/${slug}${qs ? `?${qs}` : ""}`;
-  };
+  const next = filtered.find((q) => !SOLVED_STATUSES.has(q.progress[0]?.status ?? ""));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <div className="stat-label">Question bank</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">{category}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {total} curated questions · {solved} solved
-        </p>
-        <Meter value={(solved / Math.max(1, total)) * 100} className="mt-3 max-w-md" />
-        {DD_SECTION_FOR_CATEGORY[category] && (
-          <p className="mt-3 text-sm text-muted-foreground">
-            New to this?{" "}
-            <Link
-              href={`/deep-dive/learn?topic=${DD_SECTION_FOR_CATEGORY[category]}`}
-              className="text-primary hover:underline"
-            >
-              Learn the concepts first →
+        <Link href="/practice" className="text-sm text-muted-foreground hover:text-foreground">
+          ← Practice
+        </Link>
+        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight">{category}</h1>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {solved} of {total} solved
+              {DD_SECTION_FOR_CATEGORY[category] && (
+                <>
+                  {" · "}
+                  <Link
+                    href={`/deep-dive/learn?topic=${DD_SECTION_FOR_CATEGORY[category]}`}
+                    className="text-primary hover:underline"
+                  >
+                    Learn the concepts first
+                  </Link>
+                </>
+              )}
+            </p>
+          </div>
+          {next && (
+            <Link href={`/question/${next.id}`}>
+              <Button>
+                Practise next
+                <ArrowRight className="size-4" />
+              </Button>
             </Link>
-          </p>
-        )}
+          )}
+        </div>
+        <Meter value={(solved / Math.max(1, total)) * 100} className="mt-3 h-1.5" />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Filters</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap gap-1.5">
-            <FilterChip href={linkFor({ topic: undefined })} active={!filters.topic}>
-              All topics
-            </FilterChip>
-            {topics.map((t) => (
-              <FilterChip key={t.slug} href={linkFor({ topic: t.slug })} active={filters.topic === t.slug}>
-                {t.name}
-              </FilterChip>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <FilterChip href={linkFor({ difficulty: undefined })} active={!filters.difficulty}>
-              Any difficulty
-            </FilterChip>
-            {["Easy", "Medium", "Hard"].map((d) => (
-              <FilterChip key={d} href={linkFor({ difficulty: d })} active={filters.difficulty === d}>
-                {d}
-              </FilterChip>
-            ))}
-            <span className="mx-2 w-px bg-border" />
-            <FilterChip href={linkFor({ status: undefined })} active={!filters.status}>
-              Any status
-            </FilterChip>
-            {["not_started", "needs_review", "solved", "mastered"].map((s) => (
-              <FilterChip key={s} href={linkFor({ status: s })} active={filters.status === s}>
-                {STATUS_LABEL[s]}
-              </FilterChip>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <BankFilters
+        path={`/bank/${slug}`}
+        filters={filters}
+        topics={topics.map((t) => ({ slug: t.slug, name: t.name }))}
+        statuses={["not_started", "needs_review", "solved", "mastered"].map((v) => ({
+          value: v,
+          label: STATUS_LABEL[v],
+        }))}
+      />
 
-      <div className="surface divide-y divide-border">
+      <div className="surface divide-y divide-border overflow-hidden">
         {filtered.length === 0 && (
           <p className="p-8 text-center text-sm text-muted-foreground">
-            Nothing matches those filters.
+            Nothing matches those filters.{" "}
+            <Link href={`/bank/${slug}`} className="text-primary hover:underline">
+              Clear them
+            </Link>
           </p>
         )}
         {filtered.map((q) => {
           const status = q.progress[0]?.status ?? "not_started";
-          const mastery = q.progress[0]?.masteryScore ?? 0;
+          const isSolved = SOLVED_STATUSES.has(status);
           return (
             <Link
               key={q.id}
               href={`/question/${q.id}`}
-              className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
+              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
             >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate text-sm font-medium">{q.title}</span>
-                  {status !== "not_started" && (
-                    <Badge
-                      className={cn(
-                        status === "mastered" && "border-easy/30 bg-easy/10 text-easy",
-                        status === "needs_review" && "border-hard/30 bg-hard/10 text-hard",
-                      )}
-                    >
-                      {STATUS_LABEL[status]}
-                    </Badge>
-                  )}
-                </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                  <span>{q.topic.name}</span>
-                  {q.pattern && <span>· {q.pattern}</span>}
-                  <span>· freq {q.frequencyScore}</span>
-                  {(q.progress[0]?.attemptCount ?? 0) > 0 && <span>· mastery {mastery}%</span>}
-                </div>
-              </div>
+              <span
+                title={STATUS_LABEL[status]}
+                className={cn(
+                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
+                  isSolved
+                    ? "border-easy/40 bg-easy/15 text-easy"
+                    : status === "not_started"
+                      ? "border-border"
+                      : "border-medium/60 bg-medium/15",
+                )}
+              >
+                {isSolved && <Check className="size-3" />}
+                <span className="sr-only">{STATUS_LABEL[status]}</span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{q.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {q.topic.name} · {q.estimatedMinutes} min
+                </span>
+              </span>
               <Badge className={DIFFICULTY_CLASS[q.difficulty]}>{q.difficulty}</Badge>
-              <Badge className={CATEGORY_CLASS[q.category]}>{q.estimatedMinutes} min</Badge>
             </Link>
           );
         })}
@@ -181,29 +167,5 @@ export default async function BankPage({ params, searchParams }: Props) {
         <p className="text-xs text-muted-foreground">Showing the first 400 matches. Narrow the filters to see more.</p>
       )}
     </div>
-  );
-}
-
-function FilterChip({
-  href,
-  active,
-  children,
-}: {
-  href: string;
-  active: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      className={cn(
-        "rounded-md border px-2.5 py-1 text-xs transition-colors",
-        active
-          ? "border-primary bg-primary/10 text-primary"
-          : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
-      )}
-    >
-      {children}
-    </Link>
   );
 }

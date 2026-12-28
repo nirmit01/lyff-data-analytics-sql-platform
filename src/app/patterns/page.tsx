@@ -1,4 +1,5 @@
 import { patternCoverage } from "@/lib/stats";
+import { ProgressTabs } from "@/components/progress-tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { requireUserPage } from "@/lib/auth";
@@ -35,9 +36,9 @@ export default async function PatternsPage() {
 
   return (
     <div className="space-y-6">
+      <ProgressTabs active="/patterns" />
+
       <div>
-        <div className="stat-label">Insight</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Pattern Coverage</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           The scheduler prioritises patterns you are weak at, not just problems that are popular. A
           topic sitting near zero here will keep surfacing until it moves.

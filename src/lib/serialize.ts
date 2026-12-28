@@ -1,6 +1,6 @@
 import type { FullPlan } from "./plan-service";
-import type { TaskCardData } from "@/components/task-card";
-import { SQL_PRACTICE_SCHEMA } from "@/data";
+import type { TaskCardData } from "@/components/session-view";
+import { PRACTICE_DDL } from "./practice-schema";
 
 /** The quantity a numeric question wants, pulled out of its stored answer spec. */
 function parseAsk(answerSpec: string | null): string | undefined {
@@ -46,29 +46,17 @@ export function toTaskCards(plan: FullPlan): TaskCardData[] {
       companies: t.question.companies.map((c) => c.company.name),
       prompt: t.question.prompt,
       hint: t.question.hint,
+      solution: t.question.solution,
+      explanation: t.question.explanation,
+      framework: t.question.framework,
+      assumptions: t.question.assumptions,
+      expectedShape: t.question.expectedShape,
       masteryScore: t.question.progress[0]?.masteryScore ?? 0,
       status: t.question.progress[0]?.status ?? "not_started",
       attemptCount: t.question.progress[0]?.attemptCount ?? 0,
       verification: t.question.verification,
-      practiceSchema: t.question.category === "SQL" ? SQL_PRACTICE_SCHEMA : undefined,
+      practiceSchema: t.question.category === "SQL" ? PRACTICE_DDL.trim() : undefined,
       ask: parseAsk(t.question.answerSpec),
     },
   }));
-}
-
-/** Minutes grouped by the slot each task belongs to. */
-export function slotBreakdown(cards: TaskCardData[]) {
-  const map = new Map<string, { slot: string; minutes: number; count: number }>();
-  for (const c of cards) {
-    const e = map.get(c.slotLabel) ?? { slot: c.slotLabel, minutes: 0, count: 0 };
-    e.minutes += c.plannedMinutes;
-    e.count += 1;
-    map.set(c.slotLabel, e);
-  }
-  const order = ["DSA", "SQL", "Probability/Statistics", "ML/Python", "Guesstimate"];
-  const rank = (s: string) => {
-    const i = order.indexOf(s);
-    return i === -1 ? order.length : i;
-  };
-  return [...map.values()].sort((a, b) => rank(a.slot) - rank(b.slot));
 }

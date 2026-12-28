@@ -1,0 +1,252 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Check, Eye, Lightbulb } from "lucide-react";
+import type { ActionResult } from "@/app/actions";
+import { AnswerPanel } from "./answer-panel";
+import { ExpectedOutput, MysqlNotes } from "./expected-output";
+import { Button } from "./ui";
+import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
+import { outcomeForCorrect } from "@/lib/session";
+import { cn } from "@/lib/utils";
+
+export type WorkbenchQuestion = {
+  id: string;
+  category: string;
+  verification: string; // "sql" | "numeric" | "self"
+  prompt: string | null;
+  hint: string | null;
+  solution: string | null;
+  explanation: string | null;
+  framework: string | null;
+  assumptions: string | null;
+  expectedShape: string | null;
+  sourceName: string | null;
+  sourceUrl: string | null;
+  practiceSchema?: string;
+  ask?: string;
+};
+
+export type Recorder = (
+  outcome: Outcome,
+  submission: { verified: boolean; submission?: string },
+) => Promise<ActionResult<unknown>>;
+
+const SELF_RATINGS: { outcome: Outcome; label: string; tone: string }[] = [
+  { outcome: "independent", label: "Got it on my own", tone: "hover:border-easy hover:bg-easy/10" },
+  { outcome: "minor_hint", label: "Needed a small hint", tone: "hover:border-medium hover:bg-medium/10" },
+  { outcome: "major_hint", label: "Needed a lot of help", tone: "hover:border-medium hover:bg-medium/10" },
+  { outcome: "unsolved", label: "Couldn't do it", tone: "hover:border-hard hover:bg-hard/10" },
+];
+
+/**
+ * Everything needed to work one question and finish it, in one place.
+ *
+ * Today's session and the question page both render this, so a question can be
+ * completed from wherever you meet it. Before, a self-graded question could not
+ * be marked on its own page at all, and on Today it took Start, then Complete,
+ * then a popup, with the answer on a different page.
+ */
+export function Workbench({
+  question: q,
+  record,
+  onEngage,
+  saved,
+  after,
+}: {
+  question: WorkbenchQuestion;
+  record: Recorder;
+  /** First sign of actual work. The session uses it to start the clock. */
+  onEngage?: () => void;
+  /** The outcome already on record, if this question is finished. */
+  saved?: Outcome | null;
+  /** Rendered next to the confirmation, e.g. a "Next question" button. */
+  after?: React.ReactNode;
+}) {
+  const [hint, setHint] = useState(false);
+  const [answer, setAnswer] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [recorded, setRecorded] = useState<Outcome | null>(saved ?? null);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  const selfGraded = q.verification === "self";
+  const isSql = q.verification === "sql";
+  const hasAnswer = Boolean(q.solution || q.explanation);
+
+  function save(outcome: Outcome, verified: boolean, submission?: string) {
+    setError(null);
+    start(async () => {
+      const r = await record(outcome, { verified, submission });
+      if (r.ok) setRecorded(outcome);
+      else setError(r.error);
+    });
+  }
+
+  const brief = (
+    <div className="space-y-4">
+      {q.prompt && <p className="whitespace-pre-wrap text-[15px] leading-7">{q.prompt}</p>}
+      {q.assumptions && (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">State your assumptions: </span>
+          {q.assumptions}
+        </p>
+      )}
+      {q.category === "DSA" && q.sourceUrl && (
+        <p className="text-sm text-muted-foreground">
+          This is a short restatement. The full statement and test cases are on{" "}
+          <a href={q.sourceUrl} target="_blank" rel="noreferrer noopener" className="text-primary hover:underline">
+            {q.sourceName ?? "the source site"} ↗
+          </a>
+          .
+        </p>
+      )}
+      {isSql && <ExpectedOutput expectedShape={q.expectedShape} />}
+    </div>
+  );
+
+  const work = (
+    <div className="space-y-4" onFocusCapture={onEngage}>
+      {selfGraded ? (
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={5}
+          aria-label="Your answer"
+          placeholder="Write your answer here, then compare it with the model answer."
+          className="w-full resize-y rounded-md border border-border bg-background p-3 text-sm leading-relaxed focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+        />
+      ) : (
+        <AnswerPanel
+          questionId={q.id}
+          verification={q.verification}
+          schema={q.practiceSchema}
+          ask={q.ask}
+          onGraded={(correct, submission) => {
+            // Only a correct answer finishes the question. A wrong one is a
+            // step on the way; you choose when to give up.
+            if (correct && !recorded) save(outcomeForCorrect({ hint, answer }), true, submission);
+          }}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className={cn(isSql && "grid items-start gap-6 xl:grid-cols-2")}>
+        {brief}
+        <div className={cn(!isSql && "mt-4")}>{work}</div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {q.hint && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={hint}
+            onClick={() => {
+              onEngage?.();
+              setHint((v) => !v);
+            }}
+          >
+            <Lightbulb className="size-4" />
+            {hint ? "Hide hint" : "Hint"}
+          </Button>
+        )}
+        {hasAnswer && (
+          <Button
+            type="button"
+            size="sm"
+            variant={selfGraded && !answer && !recorded ? "default" : "outline"}
+            aria-expanded={answer}
+            onClick={() => {
+              onEngage?.();
+              setAnswer((v) => !v);
+            }}
+          >
+            <Eye className="size-4" />
+            {answer ? "Hide answer" : "Show answer"}
+          </Button>
+        )}
+      </div>
+
+      {hint && q.hint && (
+        <p className="animate-fade-in rounded-md border border-medium/30 bg-medium/10 p-3 text-sm leading-relaxed">
+          {q.hint}
+        </p>
+      )}
+
+      {answer && (
+        <div className="animate-fade-in space-y-3 rounded-lg border border-border bg-secondary/30 p-4">
+          {q.solution &&
+            (isSql || q.category === "DSA" || q.category === "Python" ? (
+              <pre className="overflow-x-auto rounded-md border border-border bg-background p-3 text-xs leading-relaxed">
+                {q.solution}
+              </pre>
+            ) : (
+              <p className="whitespace-pre-wrap text-sm leading-7">{q.solution}</p>
+            ))}
+          {q.framework && (
+            <p className="text-sm">
+              <span className="font-medium">Framework: </span>
+              {q.framework}
+            </p>
+          )}
+          {q.explanation && (
+            <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{q.explanation}</p>
+          )}
+          {isSql && <MysqlNotes solution={q.solution} />}
+        </div>
+      )}
+
+      <div className="border-t border-border pt-4">
+        {recorded ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm">
+              <span className="flex size-6 items-center justify-center rounded-full bg-easy/15 text-easy">
+                <Check className="size-4" />
+              </span>
+              <span>
+                Saved: <span className="font-medium">{OUTCOME_LABELS[recorded]}</span>
+              </span>
+            </p>
+            {after}
+          </div>
+        ) : selfGraded ? (
+          <div>
+            <p className="mb-2 text-sm font-medium">How did it go?</p>
+            <div className="grid gap-2 sm:grid-cols-4">
+              {SELF_RATINGS.map((r) => (
+                <button
+                  type="button"
+                  key={r.outcome}
+                  disabled={pending}
+                  onClick={() => save(r.outcome, false, notes.trim() || undefined)}
+                  className={cn(
+                    "rounded-md border border-border px-3 py-2.5 text-sm transition-colors disabled:opacity-50",
+                    r.tone,
+                  )}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => save("unsolved", false)}
+            className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
+          >
+            I couldn&rsquo;t solve this one
+          </button>
+        )}
+        {pending && <p className="mt-2 text-xs text-muted-foreground">Saving…</p>}
+        {error && <p className="mt-2 text-sm text-destructive">{error}</p>}
+      </div>
+    </div>
+  );
+}

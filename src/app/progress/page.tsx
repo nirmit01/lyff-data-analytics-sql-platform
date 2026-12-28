@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ProgressTabs } from "@/components/progress-tabs";
 import { formatDuration, overview } from "@/lib/stats";
 import { prisma } from "@/lib/db";
 import { Badge, Card, CardContent, CardHeader, CardTitle, Meter, Stat } from "@/components/ui";
@@ -22,9 +23,9 @@ export default async function ProgressPage() {
 
   return (
     <div className="space-y-6">
+      <ProgressTabs active="/progress" />
+
       <div>
-        <div className="stat-label">Insight</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Progress</h1>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -54,14 +54,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Sidebar initialTheme={theme} user={user} activeTrack={activeTrack!} />
             <main className="min-w-0 flex-1">
               {/* One search box, on every page, covering the whole app. */}
-              <div className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur">
-                <div className="mx-auto max-w-6xl px-4 py-2.5 sm:px-6 lg:px-8">
+              <div className="sticky top-0 z-30 hidden border-b border-border bg-background/85 backdrop-blur lg:block">
+                <div className="mx-auto max-w-5xl px-8 py-2.5">
                   <div className="max-w-md">
                     <SearchBar />
                   </div>
                 </div>
               </div>
-              <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-10">{children}</div>
+              <div className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-8">{children}</div>
             </main>
           </div>
         ) : (
