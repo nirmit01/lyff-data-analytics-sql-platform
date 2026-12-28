@@ -141,7 +141,10 @@ export function SessionView({ tasks }: { tasks: TaskCardData[] }) {
       )}
 
       <div>
-        <h2 className="mb-2 text-sm font-medium text-muted-foreground">Today&rsquo;s questions</h2>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted-foreground">
+          <h2 className="font-medium">Today&rsquo;s questions</h2>
+          <span className="text-xs">Most important topic first</span>
+        </div>
         <ol className="surface divide-y divide-border overflow-hidden">
           {tasks.map((t, i) => (
             <li key={t.id}>

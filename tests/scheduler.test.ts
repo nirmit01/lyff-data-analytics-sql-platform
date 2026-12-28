@@ -3,7 +3,6 @@ import {
   DEFAULT_SLOTS,
   findSwapCandidates,
   generatePlan,
-  orderForSession,
   priorityScore,
   swapKeepsBudget,
   type SchedulerOptions,
@@ -423,30 +422,6 @@ describe("plan composition", () => {
     expect(plan.tasks.filter((t) => t.slot === "Guesstimate")).toHaveLength(0);
     expect(plan.tasks.filter((t) => t.slot === "DSA").length).toBeGreaterThanOrEqual(3);
     expect(plan.totalMinutes).toBeLessThanOrEqual(150);
-  });
-});
-
-describe("difficulty progression", () => {
-  it("starts no harder than it finishes", () => {
-    const plan = generatePlan(bank(), opts());
-    const rank = (d: string) => (d === "Easy" ? 0 : d === "Medium" ? 1 : 2);
-    const first = rank(plan.tasks[0].question.difficulty);
-    const last = rank(plan.tasks[plan.tasks.length - 1].question.difficulty);
-    expect(first).toBeLessThanOrEqual(last);
-  });
-
-  it("does not stack two Hard questions back to back when an easier one exists", () => {
-    const tasks = orderForSession([
-      { question: { difficulty: "Hard", id: "a" }, plannedMinutes: 40, slot: "x", priority: 1, reason: "" },
-      { question: { difficulty: "Hard", id: "b" }, plannedMinutes: 40, slot: "x", priority: 1, reason: "" },
-      { question: { difficulty: "Easy", id: "c" }, plannedMinutes: 20, slot: "x", priority: 1, reason: "" },
-      { question: { difficulty: "Medium", id: "d" }, plannedMinutes: 25, slot: "x", priority: 1, reason: "" },
-    ] as never);
-
-    const diffs = tasks.map((t) => t.question.difficulty);
-    for (let i = 1; i < diffs.length; i++) {
-      expect(diffs[i] === "Hard" && diffs[i - 1] === "Hard").toBe(false);
-    }
   });
 });
 

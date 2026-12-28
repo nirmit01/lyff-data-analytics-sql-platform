@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import { byPriority, sessionOrder } from "../src/lib/priority";
+import { generatePlan, type SchedulerQuestion } from "../src/lib/scheduler";
+import { ALL_QUESTIONS, TOPICS } from "../src/data";
+import { TRACK_CATEGORIES, TRACKS } from "../src/data/types";
+
+const weight = new Map(TOPICS.map((t) => [t.slug, t.weight]));
+
+function bank(track: keyof typeof TRACK_CATEGORIES, solved: Set<string>): SchedulerQuestion[] {
+  return ALL_QUESTIONS.filter((q) => TRACK_CATEGORIES[track].includes(q.category)).map((q) => ({
+    id: q.id,
+    category: q.category,
+    topic: q.topic,
+    topicWeight: weight.get(q.topic) ?? 50,
+    pattern: q.pattern ?? null,
+    difficulty: q.difficulty,
+    estimatedMinutes: q.estimatedMinutes,
+    frequencyScore: q.frequencyScore,
+    patternValue: q.patternValue,
+    conceptCoverage: q.conceptCoverage ?? 50,
+    companies: q.companyTags ?? [],
+    status: solved.has(q.id) ? "solved" : "not_started",
+    masteryScore: 0,
+    attemptCount: 0,
+    failedCount: 0,
+    timesOverrun: 0,
+    lastAttemptAt: null,
+    nextReviewAt: null,
+  }));
+}
+
+/** Two weeks of days, solving everything as it comes. */
+function fortnight(track: keyof typeof TRACK_CATEGORIES, dailyMinutes: number) {
+  const solved = new Set<string>();
+  return Array.from({ length: 14 }, (_, i) => {
+    const plan = generatePlan(bank(track, solved), {
+      dailyMinutes,
+      minMinutes: Math.min(120, Math.round(dailyMinutes * 0.8)),
+      difficultyMode: "balanced",
+      targetCompanies: [],
+      today: new Date(2026, 7, 1 + i),
+      patternMastery: {},
+      topicMastery: {},
+      track,
+    });
+    for (const t of plan.tasks) solved.add(t.question.id);
+    return plan.tasks.map((t) => t.question);
+  });
+}
+
+const task = (id: string, category: string, difficulty: string, frequencyScore = 50) => ({
+  question: { id, category, difficulty, frequencyScore },
+});
+const ids = (tasks: { question: { id: string } }[]) => tasks.map((t) => t.question.id);
+
+describe("the order of a day", () => {
+  it("puts SQL first for a data analyst, even when it is the hardest question", () => {
+    const day = [
+      task("guess", "Guesstimate", "Easy"),
+      task("stats", "Statistics", "Easy"),
+      task("sql", "SQL", "Hard"),
+      task("excel", "Excel", "Easy"),
+    ];
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual(["sql", "stats", "excel", "guess"]);
+  });
+
+  it("goes easy to hard inside a topic, then most asked first", () => {
+    const day = [
+      task("hard", "SQL", "Hard", 99),
+      task("rare", "SQL", "Easy", 40),
+      task("common", "SQL", "Easy", 90),
+      task("medium", "SQL", "Medium"),
+    ];
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual(["common", "rare", "medium", "hard"]);
+  });
+
+  it("orders the same questions differently for different tracks", () => {
+    const day = [task("sql", "SQL", "Easy"), task("stats", "Statistics", "Easy")];
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual(["sql", "stats"]);
+    expect(ids(sessionOrder("Product Management", day))).toEqual(["stats", "sql"]);
+  });
+
+  it("ranks a Custom topic by the track where it matters most", () => {
+    expect(byPriority("Custom", ["Guesstimate", "Probability", "SQL", "Excel"])).toEqual([
+      "SQL",
+      "Excel",
+      "Guesstimate",
+      "Probability",
+    ]);
+  });
+
+  it("does not reorder the array it was given", () => {
+    const day = [task("a", "Excel", "Easy"), task("b", "SQL", "Easy")];
+    sessionOrder("Data Analyst", day);
+    expect(ids(day)).toEqual(["a", "b"]);
+  });
+});
+
+describe("the track's top topic", () => {
+  for (const track of TRACKS.filter((t) => t !== "Custom")) {
+    const top = TRACK_CATEGORIES[track][0];
+    for (const minutes of [90, 150]) {
+      it(`${top} opens every ${minutes}-minute ${track} day`, () => {
+        for (const day of fortnight(track, minutes)) expect(day[0].category).toBe(top);
+      });
+    }
+  }
+
+  it("is not squeezed down to Easy questions when time is short", () => {
+    const sql = fortnight("Data Analyst", 90)
+      .flat()
+      .filter((q) => q.category === "SQL");
+    expect(sql.some((q) => q.difficulty !== "Easy")).toBe(true);
+  });
+});

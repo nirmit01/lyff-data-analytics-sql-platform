@@ -8,6 +8,7 @@ import {
   type SwapRequest,
   withoutAlreadyScheduled,
 } from "./scheduler";
+import { sessionOrder } from "./priority";
 import { applyAttempt, EMPTY_PROGRESS, rollUpMastery, type Outcome } from "./mastery";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
 
@@ -241,10 +242,13 @@ export type FullPlan = NonNullable<Awaited<ReturnType<typeof findPlan>>>;
 export const SOLVED_STATUSES = ["solved", "solved_quickly", "solved_with_hint", "mastered"];
 
 export async function findPlan(userId: string, date: string, track: string) {
-  return prisma.dailyPlan.findUnique({
+  const plan = await prisma.dailyPlan.findUnique({
     where: { userId_date_track: { userId, date, track } },
     include: planIncludeFor(userId),
   });
+  // Ordered on the way out rather than by the stored position, so a swapped-in
+  // question takes its own topic's place instead of the old question's.
+  return plan && { ...plan, tasks: sessionOrder(track, plan.tasks) };
 }
 
 /**
