@@ -10,6 +10,8 @@
  * property-tested directly. See tests/scheduler.test.ts.
  */
 
+import { sessionOrder, topicRank } from "./priority";
+
 export type Difficulty = "Easy" | "Medium" | "Hard";
 
 export type SchedulerQuestion = {
@@ -142,9 +144,12 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
     { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
     { slot: { label: "DSA", categories: ["DSA"] }, count: 1 },
   ]),
+  // ML and Python each get their own slot. Sharing one, the shorter Python
+  // questions won it whenever time was tight and ML went missing for days.
   "Data Science": [
+    { slot: { label: "ML", categories: ["ML"] }, count: 1 },
+    { slot: { label: "Python", categories: ["Python"] }, count: 1 },
     { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
-    { slot: { label: "ML/Python", categories: ["ML", "Python"] }, count: 2 },
     { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
     { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
   ],
@@ -433,6 +438,11 @@ export function resolveSlots(
     }
   }
 
+  // Fill the most asked topics first. Whatever comes last gets the leftover
+  // minutes, which at 90 a day left analysts with nothing but Easy SQL.
+  const rank = (s: Slot) => Math.min(...s.categories.map((c) => topicRank(opts.track, c)));
+  plan.sort((a, b) => rank(a.slot) - rank(b.slot));
+
   const slots: Slot[] = [];
   for (const p of plan) for (let i = 0; i < p.count; i++) slots.push(p.slot);
   return { slots, notes };
@@ -576,13 +586,22 @@ export function generatePlan(
     }
 
     // Reserve enough time for the slots we still have to fill after this one.
-    let reserve = 0;
-    for (let j = i + 1; j < slots.length; j++) {
-      const laterPool = poolFor(slots[j]);
-      if (laterPool.length > 0) reserve += cheapestIn(laterPool);
+    // Slots run most important first, so when this one cannot be filled beside
+    // all of them, the least important give up their time until it can.
+    const later = slots
+      .slice(i + 1)
+      .map(poolFor)
+      .filter((p) => p.length > 0)
+      .map(cheapestIn);
+    const fits = () => {
+      const reserve = later.reduce((sum, minutes) => sum + minutes, 0);
+      return pool.filter((q) => q.estimatedMinutes <= remaining - reserve);
+    };
+    let affordable = fits();
+    while (affordable.length === 0 && later.length > 0) {
+      later.pop();
+      affordable = fits();
     }
-
-    const affordable = pool.filter((q) => q.estimatedMinutes <= remaining - reserve);
     if (affordable.length === 0) {
       notes.push(`Skipped a ${slot.label} slot — no option fits the remaining ${remaining} min.`);
       continue;
@@ -669,7 +688,7 @@ export function generatePlan(
     take(best.q, `${best.q.category} (bonus)`);
   }
 
-  const ordered = orderForSession(chosen);
+  const ordered = sessionOrder(opts.track, chosen);
   const totalMinutes = ordered.reduce((s, t) => s + t.plannedMinutes, 0);
 
   // Defensive: the loops above cannot overspend, but assert it rather than trust it.
@@ -683,40 +702,6 @@ export function generatePlan(
   }
 
   return { tasks: ordered, totalMinutes, budgetMinutes: budget, slotSummary, notes };
-}
-
-/**
- * Difficulty progression: warm up, then climb, and never stack two Hard
- * questions back to back if it can be avoided.
- */
-export function orderForSession(tasks: PlannedTask[]): PlannedTask[] {
-  const rank = (d: Difficulty) => (d === "Easy" ? 0 : d === "Medium" ? 1 : 2);
-  const sorted = [...tasks].sort(
-    (a, b) =>
-      rank(a.question.difficulty) - rank(b.question.difficulty) ||
-      a.plannedMinutes - b.plannedMinutes ||
-      a.question.id.localeCompare(b.question.id),
-  );
-
-  // Break up adjacent Hard questions: lay out the easier work in order, then
-  // slot the Hard ones back in from the end with a gap between each.
-  const hard = sorted.filter((t) => t.question.difficulty === "Hard");
-  const rest = sorted.filter((t) => t.question.difficulty !== "Hard");
-  if (hard.length === 0 || rest.length === 0) return sorted;
-
-  const out = [...rest];
-  let insertAt = out.length;
-  for (let i = hard.length - 1; i >= 0; i--) {
-    if (insertAt >= 1) {
-      out.splice(insertAt, 0, hard[i]);
-      insertAt -= 1; // leave one easier question before the next Hard
-    } else {
-      // More Hard questions than gaps. Keep them at the end so the day still
-      // ramps up rather than opening on the hardest problem.
-      out.push(hard[i]);
-    }
-  }
-  return out;
 }
 
 function summariseSlots(tasks: PlannedTask[]) {

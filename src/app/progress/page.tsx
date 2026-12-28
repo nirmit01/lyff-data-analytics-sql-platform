@@ -5,6 +5,7 @@ import { currentStreak, formatDuration, categoryProgress, topicsToWorkOn, type C
 import { prisma } from "@/lib/db";
 import { activeTrackFor, trackSettings } from "@/lib/plan-service";
 import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
+import { byPriority } from "@/lib/priority";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
 import { EmptyState, LinkButton, Meter } from "@/components/ui";
 import { categorySlug } from "@/lib/utils";
@@ -32,7 +33,7 @@ export default async function ProgressPage() {
 
   const mine: string[] =
     track === "Custom" ? config.focusCategories : TRACK_CATEGORIES[track as Track];
-  const inTrack = all.filter((c) => mine.includes(c.category));
+  const inTrack = byPriority(track, mine).flatMap((m) => all.filter((c) => c.category === m));
   const others = all.filter((c) => !mine.includes(c.category));
   const solved = inTrack.reduce((n, c) => n + c.solved, 0);
   const total = inTrack.reduce((n, c) => n + c.total, 0);

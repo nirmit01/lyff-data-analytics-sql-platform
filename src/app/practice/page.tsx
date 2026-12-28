@@ -3,6 +3,7 @@ import { ArrowRight, Building2 } from "lucide-react";
 import { requireUserPage } from "@/lib/auth";
 import { activeTrackFor, trackSettings } from "@/lib/plan-service";
 import { categoryProgress, type CategoryProgress } from "@/lib/stats";
+import { byPriority } from "@/lib/priority";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
 import { LinkButton, Meter, PageHeader } from "@/components/ui";
 import { categorySlug } from "@/lib/utils";
@@ -20,7 +21,9 @@ export default async function PracticePage() {
 
   const mine: string[] =
     track === "Custom" ? config.focusCategories : (TRACK_CATEGORIES[track as Track] ?? []);
-  const inTrack = all.filter((c) => mine.includes(c.category) && c.total > 0);
+  const inTrack = byPriority(track, mine).flatMap((m) =>
+    all.filter((c) => c.category === m && c.total > 0),
+  );
   const others = all.filter((c) => !mine.includes(c.category) && c.total > 0);
 
   return (

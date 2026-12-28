@@ -55,27 +55,44 @@ export const TRACKS = [
 ] as const;
 export type Track = (typeof TRACKS)[number];
 
+/**
+ * The topics in each track, MOST ASKED FIRST. The order is used: it decides the
+ * order of the daily set and which topics get time first when the day is short.
+ *
+ * Where the orders come from (read December 2026). Shares are of job postings
+ * naming the skill, which is the best public stand-in for how often it is asked;
+ * nobody publishes a sound count of the interview questions themselves.
+ *
+ * - Data Analyst: SQL 72%, Python 53%, Power BI 40%, Tableau 40%, statistics
+ *   38%, Excel 35% (InterviewStack, 2,585 postings). The rest are unmeasured.
+ * - Data Science: Python 82%, machine learning 75%, SQL 61% (InterviewStack,
+ *   5,460 postings). ML goes first because Interview Query's 2021 report on
+ *   10,000 interview experiences puts it top, then coding, then statistics.
+ * - Product Management: product sense and analytical thinking, which includes
+ *   diagnosing a metric, each come up twice in Meta's loop (Aced, Product
+ *   Alliance). Experimentation is in 17% of postings, SQL in 9% (InterviewStack,
+ *   15,268 postings). Estimation's place is a judgement call.
+ * - Business Analyst: business analysis 55%, Excel 26%, SQL 25%, Power BI or
+ *   Tableau 16% (SimpleApply, 3,007 postings).
+ */
 export const TRACK_CATEGORIES: Record<Track, Category[]> = {
   "Data Analyst": [
     "SQL",
-    "Excel",
+    "Python",
     "Power BI",
     "Tableau",
-    "Root Cause",
     "Statistics",
+    "Excel",
+    "Root Cause",
     "Probability",
-    "Python",
     "Guesstimate",
   ],
-  "Data Science": ["DSA", "ML", "Python", "Statistics", "Probability", "SQL"],
+  "Data Science": ["ML", "Python", "SQL", "Statistics", "DSA", "Probability"],
   "Product Management": ["Product", "Root Cause", "Guesstimate", "Statistics", "SQL"],
-  // Business Analysis leads, because requirements, stakeholders and process
-  // modelling are what actually separate this interview from a data analyst's.
-  // SQL and Excel stay, because every BA loop tests them.
   "Business Analyst": [
     "Business Analysis",
-    "SQL",
     "Excel",
+    "SQL",
     "Power BI",
     "Tableau",
     "Root Cause",
