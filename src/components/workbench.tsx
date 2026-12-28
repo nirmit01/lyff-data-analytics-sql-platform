@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Check, Eye, Lightbulb } from "lucide-react";
 import type { ActionResult } from "@/app/actions";
 import { AnswerPanel } from "./answer-panel";
+import { Prose } from "./deep-dive/prose";
 import { ExpectedOutput, MysqlNotes } from "./expected-output";
 import { Button } from "./ui";
 import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
@@ -194,9 +195,18 @@ export function Workbench({
               {q.framework}
             </p>
           )}
-          {q.explanation && (
-            <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{q.explanation}</p>
-          )}
+          {q.explanation &&
+            // Library-backed answers use headings, lists and tables. The rest are
+            // plain text whose line breaks matter, which Prose would join up.
+            (q.explanation.includes("**") ? (
+              <Prose className="leading-7 text-muted-foreground">
+                {q.explanation.replace(/^(Common mistakes|Likely follow-ups)$/gm, "**$1**")}
+              </Prose>
+            ) : (
+              <p className="whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+                {q.explanation}
+              </p>
+            ))}
           {isSql && <MysqlNotes solution={q.solution} />}
         </div>
       )}

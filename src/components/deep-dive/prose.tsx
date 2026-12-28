@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * renders the subset directly into React elements. Because it never produces
  * raw HTML, there is no injection surface to sanitise.
  *
- * Supported: `## heading`, `**bold**`, `` `code` ``, `- bullet`, `1. numbered`,
+ * Supported: `## heading`, `**bold**`, `*emphasis*`, `` `code` ``, `- bullet`, `1. numbered`,
  * GitHub-style pipe tables, `> quotes`, and blank-line-separated paragraphs.
  */
 
@@ -190,10 +190,15 @@ function splitRow(line: string): string[] {
     .map((c) => c.trim());
 }
 
-/** Inline `code` and **bold**, applied in one pass so they can coexist. */
+/**
+ * Inline `code`, **bold** and *emphasis*, in one pass so they can coexist.
+ *
+ * Emphasis must hug its text and not touch a letter or digit outside, so that
+ * multiplication such as `a * b` or `2*3*4` is left alone.
+ */
 function inline(text: string): React.ReactNode {
   const parts: React.ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|(?<![\w*)])\*[^\s*](?:[^*\n]*[^\s*])?\*(?![\w*(]))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let key = 0;
@@ -207,6 +212,8 @@ function inline(text: string): React.ReactNode {
           {tok.slice(2, -2)}
         </strong>,
       );
+    } else if (tok.startsWith("*")) {
+      parts.push(<em key={key++}>{tok.slice(1, -1)}</em>);
     } else {
       parts.push(
         <code

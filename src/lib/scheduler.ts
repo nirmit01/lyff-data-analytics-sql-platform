@@ -192,8 +192,8 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number; onLongDays
   // Requirements work leads, because that is the part of a BA loop no other
   // track prepares you for. SQL and Excel stay because every BA is tested on
   // them, and the reporting slot covers the BI tool the role actually uses.
-  // Long days add Excel rather than requirements work, whose 41 questions would
-  // be gone in a fortnight at three a day.
+  // Long days add Excel rather than requirements work, whose 66 questions would
+  // be gone in about three weeks at three a day.
   "Business Analyst": [
     { slot: { label: "Requirements & Process", categories: ["Business Analysis"] }, count: 2 },
     { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
