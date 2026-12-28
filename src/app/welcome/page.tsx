@@ -3,6 +3,7 @@ import { requireUserPage } from "@/lib/auth";
 import { getSettings, prisma } from "@/lib/db";
 import { OnboardingForm } from "@/components/onboarding-form";
 import { TRACKS, type Track } from "@/data/types";
+import { CURRENT_QUESTIONS } from "@/lib/retired";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,7 @@ export default async function WelcomePage({
 
   const [{ track }, grouped] = await Promise.all([
     searchParams,
-    prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
+    prisma.question.groupBy({ by: ["category"], where: CURRENT_QUESTIONS, _count: { category: true } }),
   ]);
 
   return (

@@ -6,6 +6,7 @@ import { activeTrackFor, trackSettings } from "@/lib/plan-service";
 import { TRACKS, TRACK_BLURB, TRACK_CATEGORIES } from "@/data/types";
 import { TrackChooser } from "@/components/track-chooser";
 import { PageHeader } from "@/components/ui";
+import { CURRENT_QUESTIONS } from "@/lib/retired";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export default async function TracksPage() {
   const user = await requireUserPage("/tracks");
   const [active, byCategory, plans] = await Promise.all([
     activeTrackFor(user.id),
-    prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
+    prisma.question.groupBy({ by: ["category"], where: CURRENT_QUESTIONS, _count: { category: true } }),
     prisma.dailyPlan.findMany({
       where: { userId: user.id, date: dateKey(new Date(), await userZone()) },
       include: { tasks: { select: { status: true } } },

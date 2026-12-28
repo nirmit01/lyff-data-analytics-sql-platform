@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { LandingHero } from "./landing-hero";
 import { TrackIcon } from "./track-icon";
 import { LinkButton } from "./ui";
+import { CURRENT_QUESTIONS } from "@/lib/retired";
 
 /**
  * The signed-out front page.
@@ -17,6 +18,7 @@ import { LinkButton } from "./ui";
 export async function Landing() {
   const byCategory = await prisma.question.groupBy({
     by: ["category"],
+    where: CURRENT_QUESTIONS,
     _count: { category: true },
   });
   const counts = new Map(byCategory.map((c) => [c.category, c._count.category]));

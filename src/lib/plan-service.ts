@@ -12,6 +12,7 @@ import {
 import { sessionOrder } from "./priority";
 import { applyAttempt, EMPTY_PROGRESS, rollUpMastery, type Outcome } from "./mastery";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
+import { isRetired, questionsVisibleTo } from "./retired";
 
 function parseJson<T>(s: string, fallback: T): T {
   try {
@@ -57,6 +58,7 @@ export async function loadSchedulerQuestions(userId: string): Promise<SchedulerQ
 /** Mastery rolled up by pattern and by topic, for the scheduler and the dashboard. */
 export async function loadMasteryMaps(userId: string) {
   const rows = await prisma.question.findMany({
+    where: questionsVisibleTo(userId),
     select: {
       pattern: true,
       topicId: true,
@@ -441,7 +443,8 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
       ? allQuestions.filter((q) => trackCategories.includes(q.category))
       : allQuestions;
 
-  const available = withoutAlreadyScheduled(scoped, alreadyToday);
+  // A retired question already finished today still counts, through `finished`.
+  const available = withoutAlreadyScheduled(scoped, alreadyToday).filter((q) => !isRetired(q.id));
 
   /**
    * Asking for a new set must not undo work. What is finished today stays, and
@@ -611,7 +614,7 @@ export async function getSwapOptions(
   }));
 
   const candidates = findSwapCandidates(
-    questions,
+    questions.filter((q) => q.id === task.questionId || !isRetired(q.id)),
     { current, replaceQuestionId: task.questionId, targetCategories, mode },
     { ...opts, dailyMinutes: plan.targetMinutes },
     10,
