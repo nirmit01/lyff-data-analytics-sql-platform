@@ -50,6 +50,9 @@ export function reviewIntervalDays(mastery: number, failedCount: number): number
 
 export function statusFor(mastery: number, outcome: Outcome, attemptCount: number): string {
   if (outcome === "unsolved") return attemptCount >= 2 ? "needs_review" : "failed";
+  // Working it out from the answer is not solving it. Counted as solved, it
+  // left the daily set for good after a single read of the solution.
+  if (outcome === "major_hint") return "needs_review";
   if (mastery >= 90) return "mastered";
   if (outcome === "independent") return "solved";
   return "solved_with_hint";

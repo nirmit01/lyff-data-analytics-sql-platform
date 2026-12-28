@@ -18,7 +18,7 @@ export function slotLabelFor(category: string): string {
   return category;
 }
 
-export function toTaskCards(plan: FullPlan): TaskCardData[] {
+export function toTaskCards(plan: FullPlan, fromLastTime: Set<string> = new Set()): TaskCardData[] {
   return plan.tasks.map((t) => ({
     id: t.id,
     planId: t.planId,
@@ -29,6 +29,7 @@ export function toTaskCards(plan: FullPlan): TaskCardData[] {
     elapsedSeconds: t.elapsedSeconds,
     startedAt: t.startedAt ? t.startedAt.toISOString() : null,
     swapped: t.swapped,
+    fromLastTime: fromLastTime.has(t.questionId),
     slotLabel: slotLabelFor(t.question.category),
     question: {
       id: t.question.id,

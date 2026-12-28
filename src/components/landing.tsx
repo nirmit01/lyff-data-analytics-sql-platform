@@ -42,7 +42,7 @@ export async function Landing() {
       </header>
 
       <main>
-        <LandingHero />
+        <LandingHero questions={byCategory.reduce((n, c) => n + c._count.category, 0)} />
 
         <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
           <h2 className="text-3xl font-semibold tracking-tight">What makes LYFF different</h2>

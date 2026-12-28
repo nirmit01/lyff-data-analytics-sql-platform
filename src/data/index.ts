@@ -4,6 +4,7 @@ import { SQL_FOUNDATION_QUESTIONS } from "./sql-foundations";
 import { PROBABILITY_QUESTIONS } from "./probability";
 import { STATISTICS_QUESTIONS } from "./statistics";
 import { ML_QUESTIONS } from "./ml";
+import { PUBLISHED_QUESTIONS } from "./published";
 import { PYTHON_QUESTIONS } from "./python";
 import { GUESSTIMATE_QUESTIONS } from "./guesstimates";
 import { CATEGORY_CAPS, type Category, type SeedQuestion } from "./types";
@@ -25,6 +26,7 @@ export const ALL_QUESTIONS: SeedQuestion[] = [
   ...STATISTICS_QUESTIONS,
   ...ML_QUESTIONS,
   ...PYTHON_QUESTIONS,
+  ...PUBLISHED_QUESTIONS,
   ...GUESSTIMATE_QUESTIONS,
   ...DEEP_DIVE_BANK_QUESTIONS,
 ];

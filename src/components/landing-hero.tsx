@@ -63,7 +63,7 @@ const SAMPLES: Record<Track, Sample> = {
   },
 };
 
-export function LandingHero() {
+export function LandingHero({ questions }: { questions: number }) {
   const [track, setTrack] = useState<Track>("Data Analyst");
 
   return (
@@ -107,6 +107,14 @@ export function LandingHero() {
             </LinkButton>
             <span className="text-sm text-muted-foreground">Free. Takes about a minute.</span>
           </div>
+          {questions >= 100 && (
+            <p className="mt-5 text-sm text-muted-foreground">
+              <span className="font-medium text-foreground">
+                {(Math.floor(questions / 100) * 100).toLocaleString("en-US")}+ interview questions.
+              </span>{" "}
+              Solve one and it never comes back in your daily set.
+            </p>
+          )}
         </div>
 
         <TryOne key={track} track={track} />

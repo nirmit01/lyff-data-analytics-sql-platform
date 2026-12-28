@@ -193,6 +193,32 @@ export const ANSWER_KEYS_BY_TITLE: Record<string, AnswerSpec> = {
   "Customer support headcount": G(180, "Agents required", "agents", "152 by capacity, plus 20% shrinkage."),
   "Servers needed for a web service": G(45, "Servers required", "servers", "30 with headroom, plus zone redundancy."),
   "Checkout counters in a supermarket": G(15, "Counters required", "counters", "267 customers/hour at peak at 20 per counter gives 13.3, so about 15 counters to hold the queue target."),
+
+  // ------------------------------------------ From published interview lists
+  "Probability of seeing a shooting star in an hour": P(0.5904, "Probability of at least one in an hour"),
+  "Every couple has children until their first girl. What is the gender ratio?": P(2, "Average number of children per couple"),
+  "You call 2 Ubers and 3 Lyfts. What is the chance all the Lyfts arrive first?": P(0.1, "Probability all 3 Lyfts arrive first", 0.02, { alternates: ["1/10"] }),
+  "How many ways can you split 12 people into 3 teams of 4?": P(5775, "Number of ways, teams unnamed", 0.001),
+  "Ten heads in a row: is the coin fair?": P(0.494, "Probability the coin is fair"),
+  "An amoeba has 0, 1 or 2 offspring. Will its line die out?": P(0.5, "Probability the line dies out", 0.02, { alternates: ["1/2"] }),
+  "Probability of a match on a dating site": P(0.00226, "Probability of a match"),
+  "How many toothpaste tubes are sold in India every year?": G(3.78e9, "Tubes sold in a year", "tubes per year"),
+  "How many people commute by metro in Delhi daily?": G(2e6, "People (not trips) on a working day", "people per day"),
+  "How many Android phones are in use in Delhi?": G(11.3e6, "Android phones in use", "phones"),
+  "How many golf balls can you fit in a MINI Cooper?": G(38500, "Golf balls", "balls"),
+  "How much tea do people in the UK drink on a given day?": G(100e6, "Cups in a day", "cups per day"),
+  "How many street food vendors are there in Delhi?": G(67000, "Vendors", "vendors"),
+  "How many cups of tea are sold on Indian trains daily?": G(8e6, "Cups sold in a day", "cups per day"),
+  "How many movie tickets are sold in Mumbai each week?": G(850000, "Tickets sold in a week", "tickets per week"),
+  "How many Instagram posts are made in India every day?": G(12e6, "Feed posts in a day", "posts per day"),
+  "How many new cars are registered in Delhi annually?": G(200000, "New cars in a year", "cars per year"),
+  "How many washing machines are sold in India every year?": G(8.8e6, "Machines sold in a year", "machines per year"),
+  "How many flights take off from Delhi airport in a day?": G(665, "Take-offs in a day", "flights per day"),
+  "How much water does a luxury hotel use in a day?": G(133000, "Litres in a day", "litres per day"),
+  "Estimate the market size of smartphone chargers in India": G(70e9, "Market in rupees a year", "rupees per year"),
+  "What could be Uber's annual revenue in India?": G(15.6e9, "Revenue Uber keeps, in rupees a year", "rupees per year"),
+  "How many delivery orders does Zomato handle in a day?": G(2.4e6, "Orders in a day", "orders per day"),
+  "How many warehouses does Amazon need in India for 2-day delivery?": G(50, "Warehouses", "warehouses"),
 };
 
 /**

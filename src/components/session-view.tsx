@@ -30,6 +30,8 @@ export type TaskCardData = {
   /** ISO timestamp of the current running segment, or null while paused. */
   startedAt: string | null;
   swapped: boolean;
+  /** Also in the previous day's set, and still unsolved. */
+  fromLastTime: boolean;
   slotLabel: string;
   question: WorkbenchQuestion & {
     title: string;
@@ -103,7 +105,7 @@ export function SessionView({ tasks }: { tasks: TaskCardData[] }) {
                     : t.status === "skipped"
                       ? "bg-muted-foreground/30"
                       : t.id === current?.id
-                        ? "bg-primary"
+                        ? "border-2 border-primary"
                         : "bg-muted-foreground/20 group-hover:bg-muted-foreground/40",
                 )}
               />
@@ -180,6 +182,7 @@ export function SessionView({ tasks }: { tasks: TaskCardData[] }) {
                   <span className="block truncate text-xs text-muted-foreground">
                     {t.question.category} · {t.question.difficulty}
                     {t.status === "skipped" && " · skipped"}
+                    {t.fromLastTime && isOpenTask(t) && " · from last time"}
                   </span>
                 </span>
                 <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
@@ -271,6 +274,7 @@ function Focus({
             <Badge className={CATEGORY_CLASS[q.category]}>{q.category}</Badge>
             <Badge className={DIFFICULTY_CLASS[q.difficulty]}>{q.difficulty}</Badge>
             <span>{q.topicName}</span>
+            {task.fromLastTime && !done && <span>Still open from last time</span>}
           </div>
           <h2 className="mt-2 text-xl font-semibold leading-snug tracking-tight">{q.title}</h2>
         </div>
