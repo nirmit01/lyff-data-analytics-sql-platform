@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { Sidebar } from "@/components/nav";
 import { SearchBar } from "@/components/search-bar";
+import { TimeZone } from "@/components/time-zone";
 import { Toaster } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { activeTrackFor } from "@/lib/plan-service";
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           children
         )}
         <Toaster />
+        <TimeZone />
       </body>
     </html>
   );

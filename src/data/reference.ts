@@ -14,6 +14,7 @@ export const SOURCES: SeedSource[] = [
   { name: "scikit-learn docs", homepage: "https://scikit-learn.org/stable/", kind: "article" },
   { name: "pandas docs", homepage: "https://pandas.pydata.org/docs/", kind: "article" },
   { name: "Case Interview Prep", homepage: "https://www.geeksforgeeks.org/guesstimate-questions-and-answers/", kind: "article", notes: "Guesstimate framing conventions used in consulting and analytics interviews." },
+  { name: "Published interview guides", kind: "article", notes: "Interview question lists published by training sites such as Simplilearn and upGrad. Answers here are our own." },
   { name: "Community interview reports", kind: "company-report", notes: "Aggregated publicly shared interview experiences. Company tags are directional signals, not guarantees." },
 
   // Sources behind the Deep Dive library, needed once its DATA questions are

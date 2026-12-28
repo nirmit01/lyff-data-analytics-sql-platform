@@ -18,10 +18,12 @@ export function TrackSwitcher({ active }: { active: string }) {
     >
       <Layers className="size-4 shrink-0 text-primary" />
       <span className="min-w-0 flex-1">
-        <span className="stat-label block">Preparing for</span>
-        <span className="block truncate text-sm font-medium">{active}</span>
+        <span className="flex items-baseline justify-between gap-2">
+          <span className="stat-label">Preparing for</span>
+          <span className="text-[11px] text-muted-foreground">Change</span>
+        </span>
+        <span className="mt-0.5 block text-sm font-medium leading-snug">{active}</span>
       </span>
-      <span className="shrink-0 text-[11px] text-muted-foreground">Change</span>
     </Link>
   );
 }

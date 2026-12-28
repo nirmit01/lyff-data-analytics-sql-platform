@@ -30,7 +30,7 @@ export const CATEGORY_CAPS: Record<Category, number> = {
   Statistics: 100,
   ML: 120, // ML + Python share the "ML/Python" daily slot
   Python: 120,
-  Guesstimate: 50,
+  Guesstimate: 60,
   Excel: 150,
   "Power BI": 120,
   Tableau: 100,

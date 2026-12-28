@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { withoutAlreadyScheduled } from "../src/lib/scheduler";
-import { stuckQuestionIds } from "../src/lib/plan-service";
+import { carryForward, stuckQuestionIds } from "../src/lib/plan-service";
 
 /**
  * Regression cover for "I already solved that and it came back".
@@ -82,5 +82,50 @@ describe("carry-forward has a limit", () => {
       plan(["sql-001", "pending"]),
     ];
     expect(stuckQuestionIds(recent).has("sql-001")).toBe(false);
+  });
+});
+
+describe("an unfinished day does not become tomorrow", () => {
+  type T = [id: string, status?: string, elapsedSeconds?: number];
+  const day = (...tasks: T[]) => ({
+    tasks: tasks.map(([questionId, status = "pending", elapsedSeconds = 0]) => ({
+      questionId,
+      status,
+      elapsedSeconds,
+    })),
+  });
+
+  it("brings back two questions and moves the rest to the back of the queue", () => {
+    const { keep, rest } = carryForward([day(["a"], ["b"], ["c"], ["d"], ["e"])], new Set());
+    expect(keep).toEqual(["a", "b"]);
+    expect(rest).toEqual(["c", "d", "e"]);
+  });
+
+  it("prefers what you started, and skipped ones last", () => {
+    const { keep } = carryForward(
+      [day(["skipped", "skipped"], ["untouched"], ["started", "pending", 90])],
+      new Set(),
+    );
+    expect(keep).toEqual(["started", "untouched"]);
+  });
+
+  it("never brings back a solved question, wherever it was solved", () => {
+    const { keep, rest } = carryForward(
+      [day(["a", "done"], ["b"], ["c"]), day(["d"], ["b"])],
+      new Set(["b", "d"]),
+    );
+    expect(keep).toEqual(["c"]);
+    expect(rest).toEqual([]);
+  });
+
+  it("still remembers what it showed you a few days ago", () => {
+    const { rest } = carryForward([day(["a"], ["b"]), day(["c"]), day(["d"])], new Set());
+    expect(rest).toEqual(["c", "d"]);
+  });
+
+  it("gives up a question carried three days running", () => {
+    const { keep, rest } = carryForward([day(["a"], ["b"]), day(["a"]), day(["a"])], new Set());
+    expect(keep).toEqual(["b"]);
+    expect(rest).toEqual(["a"]);
   });
 });

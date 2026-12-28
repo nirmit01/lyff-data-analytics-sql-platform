@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { nextOpenId, outcomeForCorrect } from "../src/lib/session";
 import { parseSchema } from "../src/lib/sql-schema";
 import { PRACTICE_DDL } from "../src/lib/practice-schema";
+import { SOLVED_STATUSES } from "../src/lib/plan-service";
 import { applyAttempt, EMPTY_PROGRESS } from "../src/lib/mastery";
 
 describe("moving through a session", () => {
@@ -61,5 +62,24 @@ describe("the schema browser", () => {
     const amount = byName.get("orders")!.columns.find((c) => c.name === "amount");
     expect(amount?.type).toBe("numeric");
     expect(byName.get("orders")!.columns.map((c) => c.name)).not.toContain("2)");
+  });
+});
+
+describe("what counts as solved", () => {
+  const status = (outcome: "independent" | "minor_hint" | "major_hint" | "unsolved", masteryScore = 0) =>
+    applyAttempt(
+      { ...EMPTY_PROGRESS, masteryScore },
+      { outcome, seconds: 0, timed: false, estimatedMinutes: 15 },
+    ).status;
+
+  it("retires a question you solved, with or without a small hint", () => {
+    expect(SOLVED_STATUSES).toContain(status("independent"));
+    expect(SOLVED_STATUSES).toContain(status("minor_hint"));
+  });
+
+  it("brings back a question you needed the answer for", () => {
+    expect(SOLVED_STATUSES).not.toContain(status("major_hint"));
+    expect(SOLVED_STATUSES).not.toContain(status("major_hint", 95));
+    expect(SOLVED_STATUSES).not.toContain(status("unsolved"));
   });
 });

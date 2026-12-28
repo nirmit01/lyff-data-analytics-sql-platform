@@ -8,7 +8,8 @@ import {
   type Track,
 } from "@/data/types";
 import { coveragePct, readinessScore, rollUpMastery } from "./mastery";
-import { dateKey, loadMasteryMaps } from "./plan-service";
+import { addDays, dateKey, startOfDay, userZone } from "./clock";
+import { loadMasteryMaps } from "./plan-service";
 
 export type CategoryProgress = {
   category: string;
@@ -84,10 +85,10 @@ export type TrackStats = {
  * "how ready am I for THIS interview", which is the question being asked.
  */
 export async function trackPerformance(userId: string): Promise<TrackStats[]> {
-  const startOfToday = new Date();
-  startOfToday.setHours(0, 0, 0, 0);
-  const weekAgo = new Date(startOfToday);
-  weekAgo.setDate(weekAgo.getDate() - 6);
+  const zone = await userZone();
+  const today = dateKey(new Date(), zone);
+  const startOfToday = startOfDay(today, zone);
+  const weekAgo = startOfDay(addDays(today, -6), zone);
 
   const [categories, recent] = await Promise.all([
     categoryProgress(userId),
@@ -137,9 +138,10 @@ export async function currentStreak(
   });
   if (attempts.length === 0) return { current: 0, longest: 0, lastActive: null };
 
-  const days = [...new Set(attempts.map((a) => dateKey(a.createdAt)))].sort().reverse();
-  const today = dateKey();
-  const yesterday = dateKey(new Date(Date.now() - 86_400_000));
+  const zone = await userZone();
+  const days = [...new Set(attempts.map((a) => dateKey(a.createdAt, zone)))].sort().reverse();
+  const today = dateKey(new Date(), zone);
+  const yesterday = addDays(today, -1);
 
   let current = 0;
   if (days[0] === today || days[0] === yesterday) {
@@ -289,15 +291,12 @@ export type WeeklyReview = {
 
 /** Rolling 7-day review, used to seed next week's emphasis. */
 export async function weeklyReview(userId: string, weeksAgo = 0): Promise<WeeklyReview> {
-  const end = new Date();
-  end.setHours(23, 59, 59, 999);
-  end.setDate(end.getDate() - weeksAgo * 7);
-  const start = new Date(end);
-  start.setDate(start.getDate() - 6);
-  start.setHours(0, 0, 0, 0);
+  const zone = await userZone();
+  const weekEnd = addDays(dateKey(new Date(), zone), -7 * weeksAgo);
+  const weekStart = addDays(weekEnd, -6);
 
   const attempts = await prisma.attempt.findMany({
-    where: { userId, createdAt: { gte: start, lte: end } },
+    where: { userId, createdAt: { gte: startOfDay(weekStart, zone), lt: startOfDay(addDays(weekEnd, 1), zone) } },
     include: { question: { select: { category: true } } },
   });
 
@@ -310,27 +309,25 @@ export async function weeklyReview(userId: string, weeksAgo = 0): Promise<Weekly
     byCategory.set(a.question.category, (byCategory.get(a.question.category) ?? 0) + 1);
     outcomes[a.outcome] = (outcomes[a.outcome] ?? 0) + 1;
     if (a.timed) totalSeconds += a.seconds;
-    const day = dateKey(a.createdAt);
+    const day = dateKey(a.createdAt, zone);
     perDay.set(day, (perDay.get(day) ?? 0) + 1);
   }
 
   const plans = await prisma.dailyPlan.findMany({
-    where: { userId, date: { gte: dateKey(start), lte: dateKey(end) } },
+    where: { userId, date: { gte: weekStart, lte: weekEnd } },
     include: { tasks: true },
   });
 
   return {
-    weekStart: dateKey(start),
-    weekEnd: dateKey(end),
+    weekStart,
+    weekEnd,
     totalSeconds,
     byCategory: [...byCategory.entries()]
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => b.count - a.count),
     outcomes,
     days: Array.from({ length: 7 }, (_, i) => {
-      const d = new Date(start);
-      d.setDate(d.getDate() + i);
-      const date = dateKey(d);
+      const date = addDays(weekStart, i);
       return { date, count: perDay.get(date) ?? 0 };
     }),
     daysActive: perDay.size,

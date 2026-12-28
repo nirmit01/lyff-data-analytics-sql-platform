@@ -47,10 +47,10 @@ import { ensureTestUser } from "./test-user";
   if (!nRight.correct || nWrong.correct) throw new Error("numeric grading is wrong");
 
   // ---- A verified attempt must be recorded as verified, with a server-side clock
-  await prisma.attempt.deleteMany({});
-  await prisma.dailyTask.deleteMany({});
-  await prisma.dailyPlan.deleteMany({});
-  await prisma.userProgress.deleteMany({});
+  // This account only: these scripts run against whatever DATABASE_URL points at.
+  await prisma.attempt.deleteMany({ where: { userId: uid } });
+  await prisma.dailyPlan.deleteMany({ where: { userId: uid } });
+  await prisma.userProgress.deleteMany({ where: { userId: uid } });
 
   let plan = await regenerateTodayPlan(uid);
   const task = plan.tasks[0];

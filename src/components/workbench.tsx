@@ -33,11 +33,12 @@ export type Recorder = (
   submission: { verified: boolean; submission?: string },
 ) => Promise<ActionResult<unknown>>;
 
-const SELF_RATINGS: { outcome: Outcome; label: string; tone: string }[] = [
-  { outcome: "independent", label: "Got it on my own", tone: "hover:border-easy hover:bg-easy/10" },
-  { outcome: "minor_hint", label: "Needed a small hint", tone: "hover:border-medium hover:bg-medium/10" },
-  { outcome: "major_hint", label: "Needed a lot of help", tone: "hover:border-medium hover:bg-medium/10" },
-  { outcome: "unsolved", label: "Couldn't do it", tone: "hover:border-hard hover:bg-hard/10" },
+/** `next` says what the choice does, because it decides whether you see this again. */
+const SELF_RATINGS: { outcome: Outcome; label: string; next: string; tone: string }[] = [
+  { outcome: "independent", label: "Got it on my own", next: "Won't come back", tone: "hover:border-easy hover:bg-easy/10" },
+  { outcome: "minor_hint", label: "Needed a small hint", next: "Won't come back", tone: "hover:border-medium hover:bg-medium/10" },
+  { outcome: "major_hint", label: "Needed a lot of help", next: "Comes back soon", tone: "hover:border-medium hover:bg-medium/10" },
+  { outcome: "unsolved", label: "Couldn't do it", next: "Comes back soon", tone: "hover:border-hard hover:bg-hard/10" },
 ];
 
 /**
@@ -227,7 +228,7 @@ export function Workbench({
         ) : selfGraded ? (
           <div>
             <p className="mb-2 text-sm font-medium">How did it go?</p>
-            <div className="grid gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {SELF_RATINGS.map((r) => (
                 <button
                   type="button"
@@ -239,7 +240,8 @@ export function Workbench({
                     r.tone,
                   )}
                 >
-                  {r.label}
+                  <span className="block font-medium">{r.label}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{r.next}</span>
                 </button>
               ))}
             </div>
@@ -251,7 +253,7 @@ export function Workbench({
             onClick={() => save("unsolved", false)}
             className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:opacity-50"
           >
-            I couldn&rsquo;t solve this one
+            I couldn&rsquo;t solve this one. Bring it back soon.
           </button>
         )}
         {pending && <p className="mt-2 text-xs text-muted-foreground">Saving…</p>}

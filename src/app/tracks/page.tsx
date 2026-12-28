@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireUserPage } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { activeTrackFor, dateKey, trackSettings } from "@/lib/plan-service";
+import { dateKey, userZone } from "@/lib/clock";
+import { activeTrackFor, trackSettings } from "@/lib/plan-service";
 import { TRACKS, TRACK_BLURB, TRACK_CATEGORIES } from "@/data/types";
 import { TrackChooser } from "@/components/track-chooser";
 import { PageHeader } from "@/components/ui";
@@ -15,7 +16,7 @@ export default async function TracksPage() {
     activeTrackFor(user.id),
     prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
     prisma.dailyPlan.findMany({
-      where: { userId: user.id, date: dateKey() },
+      where: { userId: user.id, date: dateKey(new Date(), await userZone()) },
       include: { tasks: { select: { status: true } } },
     }),
   ]);

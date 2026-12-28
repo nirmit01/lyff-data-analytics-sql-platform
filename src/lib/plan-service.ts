@@ -1,4 +1,5 @@
 import { prisma, getSettings, progressKey } from "./db";
+import { dateKey, daysBetween, userZone } from "./clock";
 import {
   findSwapCandidates,
   generatePlan,
@@ -11,13 +12,6 @@ import {
 import { sessionOrder } from "./priority";
 import { applyAttempt, EMPTY_PROGRESS, rollUpMastery, type Outcome } from "./mastery";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
-
-export function dateKey(d = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
 
 function parseJson<T>(s: string, fallback: T): T {
   try {
@@ -128,43 +122,87 @@ export async function schedulerOptions(
   };
 }
 
+/** How many unfinished questions follow you into the next day. */
+const CARRY_MAX = 2;
+/** How many days back count as "you have just been shown this". */
+const RECENT_DAYS = 5;
+
 /**
- * Everything the last session left unsolved, newest plan only.
+ * What yesterday means for today.
  *
+ * `keep` comes back tomorrow: a couple of unfinished questions, the ones you
+ * had started before the ones you never opened. `rest` is everything else you
+ * were recently shown and did not touch. It is still unsolved and still in the
+ * bank, but it goes to the back of the queue so the day in front of you is new.
+ *
+ * All of it used to be kept. Skip a day and tomorrow was the same set again,
+ * nine questions out of nine, for as long as you stayed away.
+ *
+ * `recent` is newest first. `solved` covers questions finished outside the plan.
+ */
+export function carryForward(
+  recent: { tasks: { questionId: string; status: string; elapsedSeconds: number }[] }[],
+  solved: Set<string>,
+): { keep: string[]; rest: string[] } {
+  const open = (recent[0]?.tasks ?? []).filter(
+    (t) => t.status !== "done" && !solved.has(t.questionId),
+  );
+  const stale = stuckQuestionIds(recent.slice(0, CARRY_LIMIT));
+
+  // Started, then never opened, then skipped on purpose.
+  const rank = (t: { status: string; elapsedSeconds: number }) =>
+    t.status === "skipped" ? 2 : t.elapsedSeconds > 0 || t.status === "in_progress" ? 0 : 1;
+  const keep = open
+    .filter((t) => !stale.has(t.questionId))
+    .sort((a, b) => rank(a) - rank(b))
+    .slice(0, CARRY_MAX)
+    .map((t) => t.questionId);
+
+  const shown = recent.flatMap((p) => p.tasks).filter((t) => t.status !== "done");
+  const rest = [...new Set(shown.map((t) => t.questionId))].filter(
+    (id) => !keep.includes(id) && !solved.has(id),
+  );
+  return { keep, rest };
+}
+
+/** What the day before showed, so a question that returns can say so. */
+export async function previousQuestionIds(userId: string, plan: FullPlan): Promise<Set<string>> {
+  const previous = await prisma.dailyPlan.findFirst({
+    where: { userId, track: plan.track, date: { lt: plan.date } },
+    orderBy: { date: "desc" },
+    select: { tasks: { select: { questionId: true } } },
+  });
+  return new Set(previous?.tasks.map((t) => t.questionId));
+}
+
+/**
  * Scoped to one track: unfinished Data Science work should not appear in
  * tomorrow's Product Management day.
  */
-export async function carriedOverQuestionIds(
-  userId: string,
-  beforeDate: string,
-  track: string,
-): Promise<string[]> {
+async function carryForwardFor(userId: string, beforeDate: string, track: string) {
   const recent = await prisma.dailyPlan.findMany({
     where: { userId, track, date: { lt: beforeDate } },
     orderBy: { date: "desc" },
-    take: CARRY_LIMIT,
-    include: { tasks: { select: { questionId: true, status: true } } },
+    take: RECENT_DAYS,
+    include: {
+      tasks: {
+        orderBy: { position: "asc" },
+        select: { questionId: true, status: true, elapsedSeconds: true },
+      },
+    },
   });
-  const previous = recent[0];
-  if (!previous) return [];
-
-  const unfinished = previous.tasks.filter((t) => t.status !== "done").map((t) => t.questionId);
-  if (unfinished.length === 0) return [];
 
   // A task can be left "pending" and yet be solved from the question page, so
-  // the plan alone is not enough — check the progress rows too.
+  // the plan alone is not enough. Check the progress rows too.
   const solved = await prisma.userProgress.findMany({
     where: {
       userId,
-      questionId: { in: unfinished },
+      questionId: { in: recent.flatMap((p) => p.tasks.map((t) => t.questionId)) },
       status: { in: SOLVED_STATUSES },
     },
     select: { questionId: true },
   });
-  const solvedIds = new Set(solved.map((s) => s.questionId));
-
-  const stale = stuckQuestionIds(recent);
-  return unfinished.filter((id) => !solvedIds.has(id) && !stale.has(id));
+  return carryForward(recent, new Set(solved.map((s) => s.questionId)));
 }
 
 /**
@@ -206,11 +244,9 @@ export function stuckQuestionIds(
 
 export async function dayNumberFor(userId: string, date = new Date()): Promise<number> {
   const settings = await getSettings(userId);
-  const start = new Date(settings.startDate);
-  start.setHours(0, 0, 0, 0);
-  const d = new Date(date);
-  d.setHours(0, 0, 0, 0);
-  return Math.max(1, Math.floor((d.getTime() - start.getTime()) / 86_400_000) + 1);
+  const zone = await userZone();
+  const start = dateKey(new Date(settings.startDate), zone);
+  return Math.max(1, daysBetween(start, dateKey(date, zone)) + 1);
 }
 
 const planIncludeFor = (userId: string) =>
@@ -363,22 +399,23 @@ export async function activeTrackFor(userId: string): Promise<string> {
 /**
  * Today's plan, generating it on first visit of the day.
  *
- * The natural daily roll-over carries yesterday's unsolved questions forward.
- * An explicit regenerate does not: it is the deliberate escape hatch when the
+ * The natural daily roll-over carries a couple of unfinished questions forward.
+ * An explicit regenerate does not: it keeps only what you have already finished
+ * today. It is the deliberate escape hatch when the
  * day in front of you is not the day you want, so it re-picks from scratch and
  * varies its tie-breaking so the result actually differs.
  */
 export async function getOrCreateTodayPlan(userId: string, force = false, trackArg?: string) {
-  const date = dateKey();
+  const date = dateKey(new Date(), await userZone());
   const track = trackArg ?? (await activeTrackFor(userId));
   const existing = await findPlan(userId, date, track);
   if (existing && !force) return reconcileSolvedTasks(userId, existing);
 
-  const [allQuestions, baseOpts, dayNumber, carriedOver, config, turn] = await Promise.all([
+  const [allQuestions, baseOpts, dayNumber, carried, config, turn] = await Promise.all([
     loadSchedulerQuestions(userId),
     schedulerOptions(userId),
     dayNumberFor(userId),
-    force ? Promise.resolve([]) : carriedOverQuestionIds(userId, date, track),
+    force ? Promise.resolve({ keep: [], rest: [] }) : carryForwardFor(userId, date, track),
     trackSettings(userId, track),
     prisma.dailyPlan.count({ where: { userId, track, date: { lt: date } } }),
   ]);
@@ -404,7 +441,22 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
       ? allQuestions.filter((q) => trackCategories.includes(q.category))
       : allQuestions;
 
-  const questions = withoutAlreadyScheduled(scoped, alreadyToday);
+  const available = withoutAlreadyScheduled(scoped, alreadyToday);
+
+  /**
+   * Asking for a new set must not undo work. What is finished today stays, and
+   * the scheduler builds the rest of the day around it: those questions take
+   * their own slot and their own minutes, so three done out of nine leaves six
+   * new ones rather than nine.
+   */
+  const finished = force ? (existing?.tasks.filter((t) => t.status === "done") ?? []) : [];
+  const finishedIds = new Set(finished.map((t) => t.questionId));
+  const questions = [
+    ...available.filter((q) => !finishedIds.has(q.id)),
+    ...allQuestions
+      .filter((q) => finishedIds.has(q.id))
+      .map((q) => ({ ...q, status: "not_started" })),
+  ];
 
   /**
    * Everything rerolled today, accumulated.
@@ -421,7 +473,7 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
           ...parseJson<string[]>(existing?.rerolledQuestionIds ?? "[]", []),
           ...(existing?.tasks.map((t) => t.questionId) ?? []),
         ]),
-      ]
+      ].filter((id) => !finishedIds.has(id))
     : [];
 
   const trackOpts: SchedulerOptions = {
@@ -434,13 +486,39 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
   };
 
   const opts: SchedulerOptions = force
-    ? { ...trackOpts, seed: Date.now(), excludeQuestionIds: rerolled }
-    : { ...trackOpts, pinnedQuestionIds: carriedOver };
+    ? {
+        ...trackOpts,
+        seed: Date.now(),
+        pinnedQuestionIds: [...finishedIds],
+        excludeQuestionIds: rerolled,
+      }
+    : { ...trackOpts, pinnedQuestionIds: carried.keep, excludeQuestionIds: carried.rest };
 
   const generated = generatePlan(questions, opts);
 
+  const fresh = generated.tasks.filter((t) => !finishedIds.has(t.question.id));
+  const newTasks = fresh.map((t, i) => ({
+    questionId: t.question.id,
+    position: finished.length + i,
+    plannedMinutes: t.plannedMinutes,
+  }));
+
   if (existing) {
-    await prisma.dailyPlan.delete({ where: { id: existing.id } });
+    // In place, so finished tasks keep their time and result.
+    await prisma.$transaction([
+      prisma.dailyTask.deleteMany({ where: { planId: existing.id, status: { not: "done" } } }),
+      prisma.dailyPlan.update({
+        where: { id: existing.id },
+        data: {
+          status: newTasks.length > 0 ? "active" : existing.status,
+          targetMinutes: opts.dailyMinutes,
+          plannedMinutes: [...finished, ...newTasks].reduce((sum, t) => sum + t.plannedMinutes, 0),
+          rerolledQuestionIds: JSON.stringify(rerolled),
+          tasks: { create: newTasks },
+        },
+      }),
+    ]);
+    return (await findPlan(userId, date, track))!;
   }
 
   try {
@@ -454,11 +532,7 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
         plannedMinutes: generated.totalMinutes,
         rerolledQuestionIds: JSON.stringify(rerolled),
         tasks: {
-          create: generated.tasks.map((t, i) => ({
-            questionId: t.question.id,
-            position: i,
-            plannedMinutes: t.plannedMinutes,
-          })),
+          create: newTasks,
         },
       },
     });

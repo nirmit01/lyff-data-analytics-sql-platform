@@ -31,10 +31,10 @@ async function main() {
   const user = await ensureTestUser();
   const uid = user.id;
 
-  await prisma.attempt.deleteMany({});
-  await prisma.dailyTask.deleteMany({});
-  await prisma.dailyPlan.deleteMany({});
-  await prisma.userProgress.deleteMany({});
+  // This account only: these scripts run against whatever DATABASE_URL points at.
+  await prisma.attempt.deleteMany({ where: { userId: uid } });
+  await prisma.dailyPlan.deleteMany({ where: { userId: uid } });
+  await prisma.userProgress.deleteMany({ where: { userId: uid } });
 
   let plan = await regenerateTodayPlan(uid);
   show(plan, "Fresh plan");
