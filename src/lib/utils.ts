@@ -20,19 +20,19 @@ export const DIFFICULTY_CLASS: Record<string, string> = {
 };
 
 export const CATEGORY_CLASS: Record<string, string> = {
-  DSA: "bg-sky-500/15 text-sky-400 border-sky-500/25",
-  SQL: "bg-violet-500/15 text-violet-400 border-violet-500/25",
-  Probability: "bg-amber-500/15 text-amber-400 border-amber-500/25",
-  Statistics: "bg-orange-500/15 text-orange-400 border-orange-500/25",
-  ML: "bg-emerald-500/15 text-emerald-400 border-emerald-500/25",
-  Python: "bg-teal-500/15 text-teal-400 border-teal-500/25",
-  Guesstimate: "bg-rose-500/15 text-rose-400 border-rose-500/25",
-  Excel: "bg-green-500/15 text-green-400 border-green-500/25",
-  "Power BI": "bg-yellow-500/15 text-yellow-400 border-yellow-500/25",
-  Tableau: "bg-blue-500/15 text-blue-400 border-blue-500/25",
-  "Root Cause": "bg-fuchsia-500/15 text-fuchsia-400 border-fuchsia-500/25",
-  Product: "bg-indigo-500/15 text-indigo-400 border-indigo-500/25",
-  "Business Analysis": "bg-purple-500/15 text-purple-400 border-purple-500/25",
+  DSA: "bg-sky-500/15 text-sky-700 dark:text-sky-400 border-sky-500/25",
+  SQL: "bg-violet-500/15 text-violet-700 dark:text-violet-400 border-violet-500/25",
+  Probability: "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/25",
+  Statistics: "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/25",
+  ML: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+  Python: "bg-teal-500/15 text-teal-700 dark:text-teal-400 border-teal-500/25",
+  Guesstimate: "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/25",
+  Excel: "bg-green-500/15 text-green-700 dark:text-green-400 border-green-500/25",
+  "Power BI": "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-500/25",
+  Tableau: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/25",
+  "Root Cause": "bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-400 border-fuchsia-500/25",
+  Product: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border-indigo-500/25",
+  "Business Analysis": "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/25",
 };
 
 const CATEGORY_SLUGS: Record<string, string> = {

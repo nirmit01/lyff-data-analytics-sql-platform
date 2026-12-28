@@ -1,4 +1,3 @@
-import { Card, CardContent, CardHeader, CardTitle } from "./ui";
 import { mysqlNotesFor } from "@/lib/sql-dialect";
 
 /**
@@ -13,6 +12,9 @@ import { mysqlNotesFor } from "@/lib/sql-dialect";
  *
  * The shape is captured at seed time by running the reference solution, so it
  * cannot drift from the answer the way a hand-written example would.
+ *
+ * The MySQL notes are a separate component: they are derived from the solution,
+ * so they belong with the revealed answer, not in front of an unsolved question.
  */
 
 type Shape = { columns: string[]; rows: unknown[][]; totalRows: number };
@@ -30,114 +32,76 @@ function parseShape(json: string | null): Shape | null {
 const cell = (v: unknown) =>
   v === null ? <span className="text-muted-foreground/60 italic">NULL</span> : String(v);
 
-export function ExpectedOutput({
-  expectedShape,
-  solution,
-}: {
-  expectedShape: string | null;
-  solution: string | null;
-}) {
+export function ExpectedOutput({ expectedShape }: { expectedShape: string | null }) {
   const shape = parseShape(expectedShape);
-  const notes = mysqlNotesFor(solution);
-  if (!shape && notes.length === 0) return null;
+  if (!shape) return null;
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>What your query should return</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-5">
-        {shape && (
-          <>
-            <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <div className="mb-1.5 flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-medium">Your result should look like this</h3>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {shape.rows.length} of {shape.totalRows} {shape.totalRows === 1 ? "row" : "rows"}
+        </span>
+      </div>
+      <div className="overflow-x-auto rounded-md border border-border">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="bg-secondary/60">
               {shape.columns.map((c) => (
-                <code
-                  key={c}
-                  className="rounded border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary"
-                >
+                <th key={c} className="whitespace-nowrap px-3 py-2 text-left font-mono font-medium text-primary">
                   {c}
-                </code>
+                </th>
               ))}
-              <span className="text-xs text-muted-foreground">
-                {shape.totalRows} {shape.totalRows === 1 ? "row" : "rows"}
-              </span>
-            </div>
+            </tr>
+          </thead>
+          <tbody className="font-mono">
+            {shape.rows.map((row, i) => (
+              <tr key={i} className="border-t border-border">
+                {row.map((v, j) => (
+                  <td key={j} className="whitespace-nowrap px-3 py-1.5 tabular-nums">
+                    {cell(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        Column names are not graded. Values and row order are.
+      </p>
+    </div>
+  );
+}
 
-            <div className="overflow-x-auto rounded-md border border-border">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="bg-muted/40">
-                    {shape.columns.map((c) => (
-                      <th
-                        key={c}
-                        className="whitespace-nowrap px-3 py-2 text-left font-medium text-muted-foreground"
-                      >
-                        {c}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="font-mono">
-                  {shape.rows.map((row, i) => (
-                    <tr key={i} className="border-t border-border">
-                      {row.map((v, j) => (
-                        <td key={j} className="whitespace-nowrap px-3 py-1.5 tabular-nums">
-                          {cell(v)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <p className="text-xs text-muted-foreground">
-              The first {shape.rows.length} of {shape.totalRows} rows, to show the format. Column
-              names are not graded — the values and their order are.
-            </p>
-          </>
-        )}
-
-        {notes.length > 0 ? (
-          <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
-            <div className="text-xs font-medium">Writing this in MySQL</div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              The practice database is Postgres, and this solution uses syntax MySQL spells
-              differently. Interviews are usually MySQL, so both are worth knowing.
-            </p>
-            {notes.map((n) => (
-              <div key={n.postgres} className="space-y-1">
-                <div className="grid gap-1 sm:grid-cols-2">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      Postgres
-                    </div>
-                    <pre className="overflow-x-auto rounded bg-background px-2 py-1 font-mono text-[11px]">
-                      {n.postgres}
-                    </pre>
-                  </div>
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                      MySQL
-                    </div>
-                    <pre className="overflow-x-auto rounded bg-background px-2 py-1 font-mono text-[11px]">
-                      {n.mysql}
-                    </pre>
-                  </div>
-                </div>
-                {n.why && <p className="text-[11px] leading-relaxed text-muted-foreground">{n.why}</p>}
+export function MysqlNotes({ solution }: { solution: string | null }) {
+  const notes = mysqlNotesFor(solution);
+  if (!solution) return null;
+  if (notes.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        <span className="font-medium text-foreground">Runs on MySQL too.</span> The same query works
+        in an interview.
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+      <div className="text-xs font-medium">Writing this in MySQL</div>
+      {notes.map((n) => (
+        <div key={n.postgres} className="space-y-1">
+          <div className="grid gap-2 sm:grid-cols-2">
+            {([["Postgres", n.postgres], ["MySQL", n.mysql]] as const).map(([label, code]) => (
+              <div key={label}>
+                <div className="text-[11px] text-muted-foreground">{label}</div>
+                <pre className="overflow-x-auto rounded bg-background px-2 py-1 font-mono text-[11px]">{code}</pre>
               </div>
             ))}
           </div>
-        ) : (
-          solution && (
-            <p className="rounded-md border border-border bg-muted/20 p-3 text-xs text-muted-foreground">
-              <span className="font-medium text-foreground">Runs on MySQL too.</span> This solution
-              avoids Postgres-only syntax, so the same query works in an interview.
-            </p>
-          )
-        )}
-      </CardContent>
-    </Card>
+          {n.why && <p className="text-[11px] leading-relaxed text-muted-foreground">{n.why}</p>}
+        </div>
+      ))}
+    </div>
   );
 }

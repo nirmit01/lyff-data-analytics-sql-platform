@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ProgressTabs } from "@/components/progress-tabs";
 import { requireUserPage } from "@/lib/auth";
 import { bookmarks, deepDiveOverview, weakCategories } from "@/lib/deep-dive-service";
 import { Badge, Card, CardContent, CardHeader, CardTitle, Meter, Stat } from "@/components/ui";
@@ -31,9 +32,9 @@ export default async function DeepDiveProgressPage() {
 
   return (
     <div className="space-y-6">
+      <ProgressTabs active="/deep-dive/progress" />
+
       <div>
-        <div className="stat-label">Deep Dive</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Progress</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Your progress through the Deep Dive library. Tracked separately from Daily Practice —
           nothing here affects your streak, your mastery scores, or today&rsquo;s plan.

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { parseSchema } from "@/lib/sql-schema";
 import {
   gradeNumericAction,
   gradeSqlAction,
@@ -18,7 +19,7 @@ export type AnswerPanelProps = {
   questionId: string;
   verification: string; // "sql" | "numeric" | "self"
   /** Called when the app grades the attempt objectively. */
-  onGraded?: (correct: boolean, submission: string, hintUsed: boolean) => void;
+  onGraded?: (correct: boolean, submission: string) => void;
   schema?: string;
   /**
    * The exact quantity wanted, e.g. "Probability of winning if you switch".
@@ -90,23 +91,101 @@ function Verdict({ correct, children }: { correct: boolean; children: React.Reac
 }
 
 // ------------------------------------------------------------------ SQL
+/**
+ * Tables and columns, one click from the editor.
+ *
+ * This replaces a dump of the CREATE TABLE script. While writing a query you
+ * want to check a column's name and type it, not read constraints.
+ */
+function SchemaBrowser({ schema, onInsert }: { schema: string; onInsert: (text: string) => void }) {
+  const tables = useMemo(() => parseSchema(schema), [schema]);
+  const [open, setOpen] = useState<string | null>(null);
+  const [samples, setSamples] = useState<SampleTable[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const current = tables.find((t) => t.name === open);
+  const sample = samples?.find((s) => s.table === open);
+
+  function loadSamples() {
+    setLoading(true);
+    practiceSampleAction()
+      .then(setSamples)
+      .finally(() => setLoading(false));
+  }
+
+  return (
+    <div>
+      <div className="mb-1.5 text-sm font-medium">Tables</div>
+      <div className="flex flex-wrap gap-1.5">
+        {tables.map((t) => (
+          <button
+            type="button"
+            key={t.name}
+            aria-expanded={open === t.name}
+            onClick={() => setOpen((o) => (o === t.name ? null : t.name))}
+            className={cn(
+              "rounded-md border px-2 py-1 font-mono text-xs transition-colors",
+              open === t.name
+                ? "border-primary bg-primary/10 text-primary"
+                : "border-border text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}
+          >
+            {t.name}
+          </button>
+        ))}
+      </div>
+
+      {current && (
+        <div className="mt-2 space-y-2 rounded-md border border-border bg-secondary/30 p-2.5">
+          <div className="flex flex-wrap gap-1.5">
+            {current.columns.map((c) => (
+              <button
+                type="button"
+                key={c.name}
+                onClick={() => onInsert(c.name)}
+                title={`Insert ${c.name}`}
+                className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[11px] hover:border-primary"
+              >
+                {c.name} <span className="text-muted-foreground">{c.type}</span>
+              </button>
+            ))}
+          </div>
+          {sample ? (
+            <ResultGrid
+              grid={{ columns: sample.columns, rows: sample.rows, rowCount: sample.rows.length, truncated: false }}
+              label="Sample rows"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={loadSamples}
+              disabled={loading}
+              className="text-xs text-primary hover:underline disabled:opacity-60"
+            >
+              {loading ? "Loading rows…" : "Show sample rows"}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
   const [sql, setSql] = useState("");
   const [run, setRun] = useState<SqlRunResult | null>(null);
   const [grade, setGrade] = useState<Awaited<ReturnType<typeof gradeSqlAction>> | null>(null);
-  // Open by default: you cannot write the query without knowing the tables, so
-  // hiding them behind a click just adds a step to every single question.
-  const [showSchema, setShowSchema] = useState(true);
-  const [samples, setSamples] = useState<SampleTable[] | null>(null);
-  const [loadingSamples, setLoadingSamples] = useState(false);
   const [pending, start] = useTransition();
+  const editor = useRef<HTMLTextAreaElement>(null);
 
-  function loadSamples() {
-    if (samples || loadingSamples) return;
-    setLoadingSamples(true);
-    practiceSampleAction()
-      .then(setSamples)
-      .finally(() => setLoadingSamples(false));
+  function insert(text: string) {
+    const el = editor.current;
+    const from = el?.selectionStart ?? sql.length;
+    const to = el?.selectionEnd ?? sql.length;
+    setSql(sql.slice(0, from) + text + sql.slice(to));
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(from + text.length, from + text.length);
+    });
   }
 
   const doRun = () =>
@@ -120,93 +199,28 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
       setRun(null);
       const g = await gradeSqlAction(questionId, sql);
       setGrade(g);
-      if (g.graded) onGraded?.(g.correct, sql, false);
+      if (g.graded) onGraded?.(g.correct, sql);
     });
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="stat-label">Your query</span>
-        {schema && (
-          <button
-            onClick={() => setShowSchema((s) => !s)}
-            className="text-xs text-primary hover:underline"
-          >
-            {showSchema ? "Hide schema" : "Show schema"}
-          </button>
-        )}
-      </div>
-
-      {showSchema && schema && (
-        <div className="space-y-2">
-          <pre className="max-h-56 overflow-auto rounded-md border border-border bg-secondary/40 p-3 text-[11px] leading-relaxed">
-            {schema}
-          </pre>
-
-          {samples ? (
-            <div className="space-y-3">
-              {samples.map((s) => (
-                <div key={s.table}>
-                  <div className="mb-1 flex items-baseline gap-2">
-                    <span className="font-mono text-xs font-medium">{s.table}</span>
-                    <span className="text-[11px] text-muted-foreground">first {s.rows.length} rows</span>
-                  </div>
-                  <div className="overflow-x-auto rounded-md border border-border">
-                    <table className="w-full border-collapse text-[11px]">
-                      <thead className="bg-secondary">
-                        <tr>
-                          {s.columns.map((c) => (
-                            <th key={c} className="whitespace-nowrap px-2 py-1 text-left font-medium">
-                              {c}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {s.rows.map((row, i) => (
-                          <tr key={i} className="border-t border-border">
-                            {row.map((cell, j) => (
-                              <td key={j} className="whitespace-nowrap px-2 py-1 tabular-nums">
-                                {cell === null || cell === undefined ? (
-                                  <span className="text-muted-foreground">NULL</span>
-                                ) : cell instanceof Date ? (
-                                  cell.toISOString().slice(0, 10)
-                                ) : (
-                                  String(cell)
-                                )}
-                              </td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <button
-              onClick={loadSamples}
-              disabled={loadingSamples}
-              className="text-xs text-primary hover:underline disabled:opacity-60"
-            >
-              {loadingSamples ? "Loading sample rows…" : "Show sample rows from each table"}
-            </button>
-          )}
-        </div>
-      )}
+      {schema && <SchemaBrowser schema={schema} onInsert={insert} />}
 
       <textarea
+        ref={editor}
         value={sql}
         onChange={(e) => setSql(e.target.value)}
         spellCheck={false}
-        rows={9}
+        rows={11}
+        aria-label="SQL query"
         placeholder="SELECT ..."
-        className="w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-xs leading-relaxed focus:border-primary focus:outline-none"
+        className="w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-[13px] leading-relaxed focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
-            doRun();
+            if (!sql.trim() || pending) return;
+            if (e.shiftKey) doSubmit();
+            else doRun();
           }
         }}
       />
@@ -216,10 +230,10 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
           {pending ? "Running…" : "Run"}
         </Button>
         <Button size="sm" onClick={doSubmit} disabled={pending || !sql.trim()}>
-          Submit for grading
+          Submit answer
         </Button>
         <span className="text-[11px] text-muted-foreground">
-          Runs against a real Postgres instance. Ctrl+Enter to run.
+          Ctrl+Enter runs, Ctrl+Shift+Enter submits
         </span>
       </div>
 
@@ -230,16 +244,12 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
       )}
       {run && run.ok && <ResultGrid grid={run} label="Your result" />}
 
-      {grade && !grade.graded && (
-        <p className="text-sm text-muted-foreground">{grade.error}</p>
-      )}
+      {grade && !grade.graded && <p className="text-sm text-muted-foreground">{grade.error}</p>}
       {grade && grade.graded && (
         <div className="space-y-3">
           <Verdict correct={grade.correct}>{grade.feedback}</Verdict>
           {grade.user && <ResultGrid grid={grade.user} label="Your result" />}
-          {!grade.correct && grade.expected && (
-            <ResultGrid grid={grade.expected} label="Expected result" />
-          )}
+          {!grade.correct && grade.expected && <ResultGrid grid={grade.expected} label="Expected result" />}
         </div>
       )}
     </div>
@@ -249,7 +259,6 @@ function SqlWorkspace({ questionId, onGraded, schema }: AnswerPanelProps) {
 // -------------------------------------------------------------- Numeric
 function NumericWorkspace({ questionId, onGraded, ask }: AnswerPanelProps) {
   const [value, setValue] = useState("");
-  const [hintUsed, setHintUsed] = useState(false);
   const [grade, setGrade] = useState<Awaited<ReturnType<typeof gradeNumericAction>> | null>(null);
   const [pending, start] = useTransition();
 
@@ -257,7 +266,7 @@ function NumericWorkspace({ questionId, onGraded, ask }: AnswerPanelProps) {
     start(async () => {
       const g = await gradeNumericAction(questionId, value);
       setGrade(g);
-      if (g.graded) onGraded?.(g.correct, value, hintUsed);
+      if (g.graded) onGraded?.(g.correct, value);
     });
 
   return (
@@ -278,20 +287,9 @@ function NumericWorkspace({ questionId, onGraded, ask }: AnswerPanelProps) {
           {pending ? "Checking…" : "Check answer"}
         </Button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[11px] text-muted-foreground">
-          Fractions, decimals, percentages and shorthand like &ldquo;2.5m&rdquo; or &ldquo;80 crore&rdquo; are accepted.
-        </p>
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={hintUsed}
-            onChange={(e) => setHintUsed(e.target.checked)}
-            className="h-3.5 w-3.5 accent-current"
-          />
-          I looked at a hint or the solution
-        </label>
-      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Fractions, decimals, percentages and shorthand like &ldquo;2.5m&rdquo; or &ldquo;80 crore&rdquo; are accepted.
+      </p>
 
       {grade && !grade.graded && <p className="text-sm text-muted-foreground">{grade.error}</p>}
       {grade && grade.graded && (

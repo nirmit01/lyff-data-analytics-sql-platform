@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ProgressTabs } from "@/components/progress-tabs";
 import { prisma, getSettings } from "@/lib/db";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
 import { CATEGORY_CLASS, DIFFICULTY_CLASS, cn } from "@/lib/utils";
@@ -36,9 +37,9 @@ export default async function CompaniesPage({
 
   return (
     <div className="space-y-6">
+      <ProgressTabs active="/companies" />
+
       <div>
-        <div className="stat-label">Company mode</div>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight">Companies</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
           Selecting target companies in{" "}
           <Link href="/settings" className="text-primary hover:underline">

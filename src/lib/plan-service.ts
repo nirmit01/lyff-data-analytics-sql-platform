@@ -625,6 +625,8 @@ export async function completeTask(
       seconds,
       estimatedMinutes: task.question.estimatedMinutes,
       verified: graded?.verified ?? false,
+      // The clock is optional now. No time on it means untimed, not instant.
+      timed: seconds > 0,
     },
   );
 
@@ -642,6 +644,7 @@ export async function completeTask(
         questionId: task.questionId,
         planId: task.planId,
         seconds,
+        timed: seconds > 0,
         outcome,
         hintUsed: outcome === "minor_hint" || outcome === "major_hint",
         overrun: overran,

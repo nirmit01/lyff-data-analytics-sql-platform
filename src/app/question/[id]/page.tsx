@@ -2,12 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUserPage } from "@/lib/auth";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Meter } from "@/components/ui";
-import { SolutionReveal } from "@/components/solution-reveal";
-import { VerificationBadge } from "@/components/answer-panel";
-import { PracticePanel } from "@/components/practice-panel";
+import { Badge } from "@/components/ui";
+import { QuestionPractice } from "@/components/question-practice";
+import { OUTCOME_LABELS, type Outcome } from "@/lib/mastery";
 import { PRACTICE_DDL } from "@/lib/practice-db";
-import { ExpectedOutput } from "@/components/expected-output";
 import {
   CATEGORY_CLASS,
   DIFFICULTY_CLASS,
@@ -59,243 +57,123 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <Link
           href={`/bank/${categorySlug(q.category)}`}
-          className="text-xs text-muted-foreground hover:text-foreground"
+          className="text-sm text-muted-foreground hover:text-foreground"
         >
-          ← {q.category} bank
+          ← All {q.category} questions
         </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <Badge className={CATEGORY_CLASS[q.category]}>{q.category}</Badge>
           <Badge className={DIFFICULTY_CLASS[q.difficulty]}>{q.difficulty}</Badge>
-          <Badge>{q.estimatedMinutes} min</Badge>
-          <Badge>freq {q.frequencyScore}</Badge>
-          <Badge>pattern value {q.patternValue}</Badge>
+          <span>about {q.estimatedMinutes} min</span>
+          <span>· {q.topic.name}</span>
           {progress && progress.attemptCount > 0 && (
-            <Badge className="border-primary/30 bg-primary/10 text-primary">
-              {STATUS_LABEL[progress.status]}
-            </Badge>
+            <span>
+              · {STATUS_LABEL[progress.status]}, mastery {progress.masteryScore}%
+            </span>
           )}
         </div>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight">{q.title}</h1>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span>Topic: {q.topic.name}</span>
-          {q.pattern && <span>Pattern: {q.pattern}</span>}
-          {q.industry && <span>Industry: {q.industry}</span>}
-          {q.framework && <span>Framework: {q.framework}</span>}
-        </div>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight">{q.title}</h1>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          {q.prompt && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Question</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{q.prompt}</p>
-                {q.category === "DSA" && q.sourceUrl && (
-                  <p className="mt-4 rounded-md border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">
-                    This is our own one-line restatement. Solve the full problem on{" "}
-                    <a
-                      href={q.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="text-primary hover:underline"
-                    >
-                      {q.source?.name ?? "the source site"} ↗
-                    </a>
-                    , which hosts the official statement, constraints, and test cases.
-                  </p>
-                )}
-              </CardContent>
-            </Card>
-          )}
+      <div className="surface p-5">
+        <QuestionPractice
+          key={q.id}
+          question={{
+            id: q.id,
+            category: q.category,
+            verification: q.verification,
+            prompt: q.prompt,
+            hint: q.hint,
+            solution: q.solution,
+            explanation: q.explanation,
+            framework: q.framework,
+            assumptions: q.assumptions,
+            expectedShape: q.expectedShape,
+            sourceName: q.source?.name ?? null,
+            sourceUrl: q.sourceUrl,
+            practiceSchema: q.category === "SQL" ? PRACTICE_DDL.trim() : undefined,
+            ask,
+          }}
+        />
+      </div>
 
-          {q.assumptions && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Assumptions to state</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm leading-relaxed text-muted-foreground">{q.assumptions}</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {q.category === "SQL" && (
-            <ExpectedOutput expectedShape={q.expectedShape} solution={q.solution} />
-          )}
-
-          {q.verification !== "self" && (
-            <Card>
-              <CardHeader className="flex-row items-center justify-between">
-                <CardTitle>
-                  {q.verification === "sql" ? "Write your query" : "Your answer"}
-                </CardTitle>
-                <VerificationBadge verification={q.verification} />
-              </CardHeader>
-              <CardContent>
-                <PracticePanel
-                  questionId={q.id}
-                  verification={q.verification}
-                  schema={q.category === "SQL" ? PRACTICE_DDL.trim() : undefined}
-                  ask={ask}
-                />
-              </CardContent>
-            </Card>
-          )}
-
-          {q.hint && (
-            <SolutionReveal label="Hint" body={q.hint} />
-          )}
-
-          {q.solution && <SolutionReveal label="Solution" body={q.solution} mono />}
-
-          {q.explanation && (
-            <SolutionReveal label="Why this matters in an interview" body={q.explanation} />
-          )}
-        </div>
-
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Your progress</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm">
-              <div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Mastery</span>
-                  <span className="font-semibold tabular-nums">{progress?.masteryScore ?? 0}%</span>
-                </div>
-                <Meter value={progress?.masteryScore ?? 0} className="mt-1.5 h-1.5" />
-              </div>
-              <Row label="Status" value={STATUS_LABEL[progress?.status ?? "not_started"]} />
-              <Row label="Attempts" value={progress?.attemptCount ?? 0} />
-              <Row label="Failures" value={progress?.failedCount ?? 0} />
-              <Row label="Hints used" value={progress?.hintUsedCount ?? 0} />
-              <Row label="Time overruns" value={progress?.timesOverrun ?? 0} />
-              <Row
-                label="Last attempt"
-                value={progress?.lastAttemptDate ? progress.lastAttemptDate.toLocaleDateString() : "—"}
-              />
-              <Row
-                label="Next review"
-                value={progress?.nextReviewDate ? progress.nextReviewDate.toLocaleDateString() : "—"}
-              />
-            </CardContent>
-          </Card>
-
-          {q.deepDiveId && (
-            <Card>
-              <CardHeader>
-                <CardTitle>In the library</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2 text-sm">
-                <p className="text-muted-foreground">
-                  This question comes from the Library, where it sits alongside the
-                  concepts it tests and the full sourcing behind it.
-                </p>
-                <Link
-                  href={`/deep-dive/content/${q.deepDiveId}`}
-                  className="inline-block text-primary hover:underline"
+      <details className="surface group p-5 text-sm">
+        <summary className="cursor-pointer list-none font-medium">
+          <span className="text-muted-foreground group-open:hidden">▸ </span>
+          <span className="hidden text-muted-foreground group-open:inline">▾ </span>
+          About this question
+        </summary>
+        <div className="mt-4 grid gap-6 sm:grid-cols-2">
+          <div className="space-y-2">
+            <h2 className="stat-label">Source</h2>
+            {q.source &&
+              (q.sourceUrl ? (
+                <a
+                  href={q.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer noopener"
+                  className="text-primary hover:underline"
                 >
-                  Open the library entry →
-                </Link>
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Source &amp; attribution</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {q.source && (
-                <div>
-                  <span className="text-muted-foreground">Reference: </span>
-                  {q.sourceUrl ? (
-                    <a
-                      href={q.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="text-primary hover:underline"
-                    >
-                      {q.source.name} ↗
-                    </a>
-                  ) : (
-                    q.source.name
-                  )}
-                </div>
-              )}
-              {q.sourceNote && <p className="text-xs text-muted-foreground">{q.sourceNote}</p>}
-              {q.source?.notes && <p className="text-xs text-muted-foreground">{q.source.notes}</p>}
-            </CardContent>
-          </Card>
+                  {q.source.name} ↗
+                </a>
+              ) : (
+                <p>{q.source.name}</p>
+              ))}
+            {q.sourceNote && <p className="text-xs text-muted-foreground">{q.sourceNote}</p>}
+            {q.deepDiveId && (
+              <Link href={`/deep-dive/content/${q.deepDiveId}`} className="block text-primary hover:underline">
+                Read it in the Library →
+              </Link>
+            )}
+          </div>
 
           {q.companies.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Company tags</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-1.5">
+            <div className="space-y-2">
+              <h2 className="stat-label">Asked at</h2>
+              <div className="flex flex-wrap gap-1.5">
                 {q.companies.map((c) => (
                   <Link key={c.companyId} href={`/companies?company=${c.company.slug}`}>
                     <Badge className="hover:border-primary hover:text-primary">{c.company.name}</Badge>
                   </Link>
                 ))}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           )}
 
           {(concepts.length > 0 || skills.length > 0) && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Concepts tested</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-wrap gap-1.5">
+            <div className="space-y-2">
+              <h2 className="stat-label">Concepts tested</h2>
+              <div className="flex flex-wrap gap-1.5">
                 {[...new Set([...concepts, ...skills])].map((c) => (
                   <Badge key={c}>{c}</Badge>
                 ))}
-              </CardContent>
-            </Card>
+              </div>
+            </div>
           )}
 
           {q.attempts.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Attempt history</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1.5 text-xs">
-                {q.attempts.map((a) => (
-                  <div key={a.id} className="flex items-center justify-between">
-                    <span className="text-muted-foreground">
-                      {a.createdAt.toLocaleDateString()}
-                    </span>
-                    <span>{a.outcome.replace("_", " ")}</span>
-                    <span className="tabular-nums">
-                      {formatSeconds(a.seconds)}
-                      {a.overrun && <span className="ml-1 text-hard">!</span>}
-                    </span>
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+            <div className="space-y-1.5 text-xs">
+              <h2 className="stat-label">Your attempts</h2>
+              {q.attempts.map((a) => (
+                <div key={a.id} className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">{a.createdAt.toLocaleDateString()}</span>
+                  <span>{OUTCOME_LABELS[a.outcome as Outcome] ?? a.outcome}</span>
+                  <span className="tabular-nums">{a.timed ? formatSeconds(a.seconds) : "untimed"}</span>
+                </div>
+              ))}
+              {progress?.nextReviewDate && (
+                <p className="pt-1 text-muted-foreground">
+                  Next review {progress.nextReviewDate.toLocaleDateString()}
+                </p>
+              )}
+            </div>
           )}
         </div>
-      </div>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="tabular-nums">{value}</span>
+      </details>
     </div>
   );
 }

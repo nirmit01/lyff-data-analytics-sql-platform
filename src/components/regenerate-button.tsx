@@ -37,8 +37,8 @@ export function RegenerateButton() {
   return (
     <div className="flex items-center gap-2">
       {error && <span className="text-xs text-destructive">{error}</span>}
-      <Button size="sm" variant="outline" onClick={() => setConfirming(true)}>
-        Regenerate plan
+      <Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setConfirming(true)}>
+        New set of questions
       </Button>
     </div>
   );
