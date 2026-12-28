@@ -6,6 +6,7 @@ import { CATEGORY_ORDER, TRACK_CATEGORIES } from "../data/types";
  * Topics run from most to least asked in that track's interviews, so if you
  * stop early you have still done the part that counts. Within a topic it goes
  * easy to hard, which keeps a warm-up without burying SQL under a guesstimate.
+ * Hard questions are then kept apart, moving as little as possible.
  */
 
 /**
@@ -40,11 +41,38 @@ export function sessionOrder<T extends { question: Sortable }>(
   track: string | undefined,
   tasks: readonly T[],
 ): T[] {
-  return [...tasks].sort(
+  const sorted = [...tasks].sort(
     ({ question: a }, { question: b }) =>
       topicRank(track, a.category) - topicRank(track, b.category) ||
       (DIFFICULTY_RANK[a.difficulty] ?? 1) - (DIFFICULTY_RANK[b.difficulty] ?? 1) ||
       b.frequencyScore - a.frequencyScore ||
       a.id.localeCompare(b.id),
   );
+  return spaceOutHard(sorted);
+}
+
+/**
+ * Puts something easier between Hard questions wherever there is enough of it.
+ *
+ * Walks the day in order and steps out of it only when it has to: to avoid a
+ * second Hard in a row, or to use a Hard one now because too few easier
+ * questions are left to separate the rest. The opener never moves, so the day
+ * still starts on the track's top topic.
+ */
+function spaceOutHard<T extends { question: Sortable }>(sorted: T[]): T[] {
+  const isHard = (t: T) => t.question.difficulty === "Hard";
+  const left = [...sorted];
+  const out = left.splice(0, 1);
+
+  while (left.length > 0) {
+    const hard = left.filter(isHard).length;
+    const easier = left.length - hard;
+    const afterHard = isHard(out[out.length - 1]);
+
+    let next = 0;
+    if (afterHard && easier > 0) next = left.findIndex((t) => !isHard(t));
+    else if (!afterHard && hard > easier) next = left.findIndex(isHard);
+    out.push(...left.splice(next, 1));
+  }
+  return out;
 }

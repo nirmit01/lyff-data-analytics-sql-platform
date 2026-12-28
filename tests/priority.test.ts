@@ -75,6 +75,44 @@ describe("the order of a day", () => {
     expect(ids(sessionOrder("Data Analyst", day))).toEqual(["common", "rare", "medium", "hard"]);
   });
 
+  it("puts something easier between Hard questions, moving as little as it can", () => {
+    const day = [
+      task("sql-m", "SQL", "Medium"),
+      task("sql-h", "SQL", "Hard"),
+      task("python-h", "Python", "Hard"),
+      task("bi-e", "Power BI", "Easy"),
+      task("stats-m", "Statistics", "Medium"),
+    ];
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual([
+      "sql-m",
+      "sql-h",
+      "bi-e",
+      "python-h",
+      "stats-m",
+    ]);
+  });
+
+  it("looks ahead, so Hard questions do not pile up at the end", () => {
+    const day = [
+      task("sql-e", "SQL", "Easy"),
+      task("python-e", "Python", "Easy"),
+      task("case-h", "Root Cause", "Hard"),
+      task("prob-h", "Probability", "Hard"),
+    ];
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual([
+      "sql-e",
+      "case-h",
+      "python-e",
+      "prob-h",
+    ]);
+  });
+
+  it("keeps every question when a day is mostly or entirely Hard", () => {
+    const day = ["SQL", "Python", "Excel", "Statistics"].map((c) => task(c, c, "Hard"));
+    expect(ids(sessionOrder("Data Analyst", day))).toEqual(["SQL", "Python", "Statistics", "Excel"]);
+    expect(sessionOrder("Data Analyst", [])).toEqual([]);
+  });
+
   it("orders the same questions differently for different tracks", () => {
     const day = [task("sql", "SQL", "Easy"), task("stats", "Statistics", "Easy")];
     expect(ids(sessionOrder("Data Analyst", day))).toEqual(["sql", "stats"]);
@@ -107,6 +145,23 @@ describe("the track's top topic", () => {
     }
   }
 
+  it("gets a third question on a 150-minute Data Analyst day", () => {
+    for (const day of fortnight("Data Analyst", 150)) {
+      expect(day.filter((q) => q.category === "SQL")).toHaveLength(3);
+    }
+  });
+
+  it("never puts two Hard questions together on a balanced day", () => {
+    for (const track of TRACKS.filter((t) => t !== "Custom")) {
+      for (const minutes of [90, 120, 150, 180]) {
+        fortnight(track, minutes).forEach((day, i) => {
+          const pairs = day.filter((q, j) => q.difficulty === "Hard" && day[j + 1]?.difficulty === "Hard");
+          expect(pairs.length, `${track}, ${minutes} minutes, day ${i + 1}`).toBe(0);
+        });
+      }
+    }
+  });
+
   it("is not squeezed down to Easy questions when time is short", () => {
     const sql = fortnight("Data Analyst", 90)
       .flat()
@@ -128,6 +183,20 @@ describe("slots that take turns", () => {
         ).toContain(TOOLS[i % 3]);
       });
     }
+  });
+
+  it("leaves the tools whose turn it is not out of the day", () => {
+    for (const minutes of [90, 120, 150]) {
+      for (const day of fortnight("Data Analyst", minutes)) {
+        expect(day.filter((q) => TOOLS.includes(q.category))).toHaveLength(1);
+      }
+    }
+  });
+
+  it("still fills the day when only the tools are switched on", () => {
+    const tools = bank("Data Analyst", new Set()).filter((q) => TOOLS.includes(q.category));
+    const plan = generatePlan(tools, { ...options, turn: 0 });
+    expect(plan.totalMinutes).toBeGreaterThanOrEqual(120);
   });
 
   it("alternates Root Cause and Guesstimate", () => {

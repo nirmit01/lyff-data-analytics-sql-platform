@@ -156,14 +156,15 @@ export const DEFAULT_SLOTS: { slot: Slot; count: number }[] = [
  * "Custom" has no fixed shape; its slots are derived from whatever categories
  * the user picked. See `slotsForCategories`.
  */
-export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
+export const TRACK_SLOTS: Record<string, { slot: Slot; count: number; onLongDays?: number }[]> = {
   // SQL twice, because it is the skill this interview is actually decided on
   // and the bank is now deep enough to give two genuinely different questions
-  // a day without repeating a topic.
-  "Data Analyst": DEFAULT_SLOTS.filter((s) => s.slot.label !== "DSA" && s.slot.label !== "SQL").concat([
-    { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
-    { slot: { label: "DSA", categories: ["DSA"] }, count: 1 },
-  ]),
+  // a day without repeating a topic. A third on long days, where the spare time
+  // used to go to a second BI question.
+  "Data Analyst": [
+    { slot: { label: "SQL", categories: ["SQL"] }, count: 2, onLongDays: 3 },
+    ...DEFAULT_SLOTS.filter((s) => s.slot.label !== "DSA" && s.slot.label !== "SQL"),
+  ],
   // ML and Python each get their own slot. Sharing one, the shorter Python
   // questions won it whenever time was tight and ML went missing for days.
   "Data Science": [
@@ -191,6 +192,9 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number }[]> = {
     { slot: { label: "Case & Root Cause", categories: ["Root Cause", "Statistics"] }, count: 1 },
   ],
 };
+
+/** From this many minutes a day, a slot uses its `onLongDays` count. */
+const LONG_DAY_MINUTES = 150;
 
 /**
  * Drop questions another track already scheduled today.
@@ -428,15 +432,15 @@ function whoseTurn(slot: Slot, questions: SchedulerQuestion[], turn: number): Sl
 export function resolveSlots(
   questions: SchedulerQuestion[],
   opts: SchedulerOptions,
-): { slots: Slot[]; covered: Set<string>; notes: string[] } {
+): { slots: Slot[]; covered: Set<string>; waiting: Set<string>; notes: string[] } {
   const notes: string[] = [];
-  const shape =
+  const shape: { slot: Slot; count: number; onLongDays?: number }[] =
     opts.track === "Custom"
       ? slotsForCategories(opts.customCategories ?? [])
       : (opts.track && TRACK_SLOTS[opts.track]) || DEFAULT_SLOTS;
   const plan: { slot: Slot; count: number }[] = shape.map((s) => ({
     slot: s.slot,
-    count: s.count,
+    count: opts.dailyMinutes >= LONG_DAY_MINUTES ? (s.onLongDays ?? s.count) : s.count,
   }));
 
   // Explicit user overrides win outright.
@@ -451,11 +455,14 @@ export function resolveSlots(
   } else {
     // Adaptive nudge: the weakest slot gains one question, the strongest loses one,
     // but only when the gap is large enough to be meaningful.
-    const slotWeakness = plan.map((p) => {
+    //
+    // A slot with no questions says nothing about you. Counting it as mastered
+    // made it the strongest every day, so its place always went elsewhere.
+    const slotWeakness = plan.flatMap((p) => {
       const pool = questions.filter((q) => p.slot.categories.includes(q.category));
-      if (pool.length === 0) return { label: p.slot.label, weakness: 0 };
+      if (pool.length === 0) return [];
       const avg = pool.reduce((s, q) => s + weaknessScore(q, opts), 0) / pool.length;
-      return { label: p.slot.label, weakness: avg };
+      return [{ label: p.slot.label, weakness: avg }];
     });
 
     const sorted = [...slotWeakness].sort((a, b) => b.weakness - a.weakness);
@@ -485,7 +492,10 @@ export function resolveSlots(
   slots.sort((a, b) => rank(a) - rank(b));
 
   const covered = new Set(plan.filter((p) => p.count > 0).flatMap((p) => p.slot.categories));
-  return { slots, covered, notes };
+  // Topics that share a turn-taking slot and are not up today.
+  const inSlots = new Set(slots.flatMap((s) => s.categories));
+  const waiting = new Set([...covered].filter((c) => !inSlots.has(c)));
+  return { slots, covered, waiting, notes };
 }
 
 // --------------------------------------------------------------------------
@@ -521,7 +531,7 @@ export function generatePlan(
   opts: SchedulerOptions,
 ): GeneratedPlan {
   const budget = Math.max(0, opts.dailyMinutes);
-  const { slots, covered, notes } = resolveSlots(questions, opts);
+  const { slots, covered, waiting, notes } = resolveSlots(questions, opts);
 
   const chosen: PlannedTask[] = [];
   const usedIds = new Set<string>();
@@ -711,6 +721,8 @@ export function generatePlan(
         // makes another one from that category markedly less attractive.
         const already = chosen.filter((t) => t.question.category === q.category).length;
         score -= already * 22;
+        // Not its turn today: only if the day would otherwise be too short.
+        if (waiting.has(q.category)) score -= 100;
         score += jitter(opts.seed, q.id);
         return { q, score };
       })
