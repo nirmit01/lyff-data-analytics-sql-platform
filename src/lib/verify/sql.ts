@@ -128,8 +128,8 @@ export async function gradeSql(userSql: string, referenceSql: string): Promise<S
     return {
       correct: true,
       feedback: ordered
-        ? "Correct — rows match the expected result in the required order."
-        : "Correct — result set matches.",
+        ? "Your rows match, in the right order."
+        : "Your rows match.",
       user,
       expected,
     };

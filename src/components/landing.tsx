@@ -1,9 +1,11 @@
 import Link from "next/link";
-import { ArrowRight, Check, Flame } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { TRACK_BLURB, TRACK_CATEGORIES, TRACKS } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { LandingHero } from "./landing-hero";
+import { PublicHeader } from "./public-header";
+import { ContactTeam, SupportDeveloper } from "./support-contact";
 import { TrackIcon } from "./track-icon";
 import { LinkButton } from "./ui";
 import { CURRENT_QUESTIONS } from "@/lib/retired";
@@ -25,23 +27,7 @@ export async function Landing() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
-          <span className="flex items-center gap-2">
-            <Flame className="size-5 text-medium" />
-            <span className="text-sm font-semibold tracking-tight">LYFF</span>
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              Late Your Fate Forward
-            </span>
-          </span>
-          <span className="flex items-center gap-1">
-            <LinkButton variant="ghost" href="/signin">
-              Sign in
-            </LinkButton>
-            <LinkButton href="/signup">Get started</LinkButton>
-          </span>
-        </div>
-      </header>
+      <PublicHeader />
 
       <main>
         <LandingHero questions={byCategory.reduce((n, c) => n + c._count.category, 0)} />
@@ -112,11 +98,24 @@ export async function Landing() {
             </LinkButton>
           </div>
         </section>
+
+        <div className="mx-auto max-w-6xl space-y-6 border-t border-border px-4 py-14 sm:px-6 lg:py-20">
+          <SupportDeveloper />
+          <ContactTeam />
+        </div>
       </main>
 
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-muted-foreground sm:px-6">
           <span>LYFF, Late Your Fate Forward</span>
+          <span className="flex gap-4">
+            <Link href="#support" className="hover:text-foreground">
+              Support the developer
+            </Link>
+            <Link href="#contact" className="hover:text-foreground">
+              Contact
+            </Link>
+          </span>
           <span>Questions are restated in our own words, with their sources.</span>
         </div>
       </footer>

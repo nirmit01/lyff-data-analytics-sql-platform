@@ -9,6 +9,7 @@ import {
   CalendarCheck,
   Dumbbell,
   Flame,
+  Heart,
   LogOut,
   Moon,
   Search,
@@ -94,6 +95,13 @@ export function Sidebar({
           LYFF
         </Link>
         <div className="flex items-center">
+          <Link
+            href="/support"
+            aria-label="Support and contact"
+            className={cn(iconButton, "text-support hover:text-support")}
+          >
+            <Heart className="size-4 fill-current" />
+          </Link>
           <Link href="/search" aria-label="Search" className={iconButton}>
             <Search className="size-4" />
           </Link>
@@ -151,6 +159,14 @@ export function Sidebar({
         </nav>
 
         <div className="mt-auto space-y-3">
+          <Link
+            href="/support"
+            aria-current={pathname === "/support" ? "page" : undefined}
+            className="flex items-center gap-2 rounded-md border border-support/50 bg-support/10 px-3 py-2 text-sm font-medium transition-colors hover:bg-support/20"
+          >
+            <Heart className="size-4 shrink-0 fill-current text-support" />
+            Support and contact
+          </Link>
           <TrackSwitcher active={activeTrack} />
           <div className="border-t border-border pt-2">
             <div className="truncate px-2 text-sm font-medium" title={user.email}>

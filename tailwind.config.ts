@@ -29,6 +29,7 @@ export default {
         easy: "hsl(var(--easy))",
         medium: "hsl(var(--medium))",
         hard: "hsl(var(--hard))",
+        support: "hsl(var(--support))",
       },
       borderRadius: {
         lg: "var(--radius)",
