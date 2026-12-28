@@ -135,7 +135,11 @@ export const DEFAULT_SLOTS: { slot: Slot; count: number }[] = [
     count: 1,
   },
   { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
-  { slot: { label: "Case & Estimation", categories: ["Root Cause", "Guesstimate"] }, count: 1 },
+  // In turn for the same reason: guesstimates won this slot nearly every day.
+  {
+    slot: { label: "Case & Estimation", categories: ["Root Cause", "Guesstimate"], takesTurns: true },
+    count: 1,
+  },
   { slot: { label: "ML/Python", categories: ["ML", "Python"] }, count: 1 },
   { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
 ];
@@ -230,8 +234,8 @@ export function slotsForCategories(categories: string[]): { slot: Slot; count: n
  */
 const DIFFICULTY_SHARE: Record<DifficultyMode, Record<Difficulty, number>> = {
   balanced: { Easy: 0.45, Medium: 0.7, Hard: 0.35 },
-  // Chosen by someone building up. Hard is allowed to appear, but only just.
-  "easy-first": { Easy: 0.9, Medium: 0.5, Hard: 0.15 },
+  // Chosen by someone building up. Hard only when a slot has nothing easier.
+  "easy-first": { Easy: 0.9, Medium: 0.5, Hard: 0 },
   // Chosen by someone a fortnight from a loop who wants the real thing.
   "interview-hard": { Easy: 0.2, Medium: 0.6, Hard: 0.8 },
 };
@@ -269,7 +273,7 @@ function difficultyCaps(slotCount: number, mode: DifficultyMode): Record<Difficu
   return {
     Easy: Math.max(1, Math.ceil(share.Easy * slotCount)),
     Medium: Math.max(1, Math.ceil(share.Medium * slotCount)),
-    Hard: Math.max(1, Math.ceil(share.Hard * slotCount)),
+    Hard: share.Hard === 0 ? 0 : Math.max(1, Math.ceil(share.Hard * slotCount)),
   };
 }
 
