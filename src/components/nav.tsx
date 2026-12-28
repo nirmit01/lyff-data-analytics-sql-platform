@@ -128,7 +128,7 @@ export function Sidebar({
         ))}
       </nav>
 
-      <aside className="hidden border-r border-border bg-card/40 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-56 lg:shrink-0 lg:flex-col lg:p-3">
+      <aside data-chrome className="hidden border-r border-border bg-card/40 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-56 lg:shrink-0 lg:flex-col lg:p-3">
         <Link href="/today" className="mb-5 flex items-center gap-2.5 px-2 pt-1">
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15">
             <Flame className="size-4 text-primary" />

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Bricolage_Grotesque, Inter } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
+import { FullScreenToggle } from "@/components/full-screen";
 import { Sidebar } from "@/components/nav";
 import { SearchBar } from "@/components/search-bar";
 import { TimeZone } from "@/components/time-zone";
@@ -33,6 +34,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const [store, user] = await Promise.all([cookies(), getCurrentUser()]);
   const theme = store.get("theme")?.value === "light" ? "light" : "dark";
 
+  const fullScreen = store.get("focus")?.value === "on";
+
   const activeTrack = user ? await activeTrackFor(user.id) : null;
 
   return (
@@ -41,6 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       className={cn(inter.variable, display.variable, theme === "dark" && "dark")}
       // Themes the whole app for the track you are preparing for; see globals.css.
       data-track={activeTrack ?? undefined}
+      data-focus={fullScreen ? "on" : undefined}
       suppressHydrationWarning
     >
       <body>
@@ -49,14 +53,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <Sidebar initialTheme={theme} user={user} activeTrack={activeTrack!} />
             <main className="min-w-0 flex-1">
               {/* One search box, on every page, covering the whole app. */}
-              <div className="sticky top-0 z-30 hidden border-b border-border bg-background/85 backdrop-blur lg:block">
-                <div className="mx-auto max-w-5xl px-8 py-2.5">
-                  <div className="max-w-md">
+              <div data-chrome className="sticky top-0 z-30 hidden border-b border-border bg-background/85 backdrop-blur lg:block">
+                <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-8 py-2.5">
+                  <div className="w-full max-w-md">
                     <SearchBar />
                   </div>
+                  <FullScreenToggle initial={fullScreen} place="bar" />
                 </div>
               </div>
-              <div className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-8">{children}</div>
+              <FullScreenToggle initial={fullScreen} place="page" />
+              <div data-page className="mx-auto max-w-5xl px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:py-8">{children}</div>
             </main>
           </div>
         ) : (
