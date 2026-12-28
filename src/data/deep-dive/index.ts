@@ -10,13 +10,16 @@ import { TABLEAU_QUESTIONS } from "./tableau/questions";
 import { TABLEAU_QUESTIONS_PRACTICAL } from "./tableau/questions-practical";
 import { RCA_CONCEPTS } from "./root-cause/concepts";
 import { RCA_QUESTIONS } from "./root-cause/questions";
+import { RCA_QUESTIONS_EVIDENCE } from "./root-cause/questions-evidence";
 import { BA_REQUIREMENTS } from "./business-analysis/requirements";
 import { BA_PROCESS } from "./business-analysis/process";
 import { BA_DELIVERY } from "./business-analysis/delivery";
+import { BA_PRACTICE } from "./business-analysis/practice";
 import { PRODUCT_CONCEPTS } from "./product/concepts";
 import { PRODUCT_CASES } from "./product/cases";
 import { PRODUCT_QUESTIONS } from "./product/questions";
 import { PRODUCT_QUESTIONS_EXECUTION } from "./product/questions-execution";
+import { PRODUCT_QUESTIONS_JUDGMENT } from "./product/questions-judgment";
 import { PRODUCT_GUESSTIMATES } from "./product/guesstimates";
 import { CONSULTING_CONCEPTS } from "./consulting/concepts";
 import { CONSULTING_CASES } from "./consulting/cases";
@@ -39,13 +42,16 @@ export const ALL_DEEP_DIVE: DeepDiveItem[] = [
   ...TABLEAU_QUESTIONS_PRACTICAL,
   ...RCA_CONCEPTS,
   ...RCA_QUESTIONS,
+  ...RCA_QUESTIONS_EVIDENCE,
   ...BA_REQUIREMENTS,
   ...BA_PROCESS,
   ...BA_DELIVERY,
+  ...BA_PRACTICE,
   ...PRODUCT_CONCEPTS,
   ...PRODUCT_CASES,
   ...PRODUCT_QUESTIONS,
   ...PRODUCT_QUESTIONS_EXECUTION,
+  ...PRODUCT_QUESTIONS_JUDGMENT,
   ...PRODUCT_GUESSTIMATES,
   ...CONSULTING_CONCEPTS,
   ...CONSULTING_CASES,

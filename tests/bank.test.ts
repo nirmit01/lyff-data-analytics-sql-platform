@@ -35,16 +35,39 @@ describe("question bank integrity", () => {
      * single article behind it — those have no honest URL, and inventing one
      * would misrepresent where the question came from. They still have to name
      * the source and the exact citation, asserted above.
+     *
+     * Exercises written for this app cite nobody, so they say so and are left
+     * out of the ratio.
      */
     for (const q of ALL_QUESTIONS.filter((x) => !x.deepDiveId)) {
       expect(q.sourceUrl, q.id).toBeTruthy();
     }
 
-    const projected = ALL_QUESTIONS.filter((x) => x.deepDiveId);
+    const projected = ALL_QUESTIONS.filter(
+      (x) => x.deepDiveId && x.source !== "Written for this app",
+    );
     const linkable = projected.filter((q) => q.sourceUrl);
     // The great majority are published articles or repositories; only the
     // casebook and "recurring question" citations legitimately lack a link.
     expect(linkable.length / projected.length).toBeGreaterThan(0.8);
+  });
+
+  it("holds a month of the topics a track asks for most, at every difficulty", () => {
+    // Solved questions never come back, so a small bank simply runs out.
+    // Product Management uses one Root Cause question a day and two Product
+    // ones; Business Analyst uses two on business analysis.
+    for (const [category, aDay] of [
+      ["Root Cause", 1],
+      ["Product", 2],
+      ["Business Analysis", 2],
+    ] as const) {
+      const all = ALL_QUESTIONS.filter((q) => q.category === category);
+      expect(all.length, category).toBeGreaterThanOrEqual(30 * aDay);
+      for (const d of ["Easy", "Medium", "Hard"]) {
+        const n = all.filter((q) => q.difficulty === d).length;
+        expect(n, `${category} ${d}`).toBeGreaterThanOrEqual(8);
+      }
+    }
   });
 
   it("gives every question a usable prompt", () => {
