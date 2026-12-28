@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,82 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ),
 );
 Button.displayName = "Button";
+
+/** A link that looks like a button. A <button> inside an <a> is not valid HTML. */
+export function LinkButton({
+  className,
+  variant,
+  size,
+  ...props
+}: React.ComponentProps<typeof Link> & VariantProps<typeof buttonVariants>) {
+  return <Link className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+}
+
+// ---------------------------------------------------------------- PageHeader
+/** The top of every signed-in page: where you are, one line on what it is for. */
+export function PageHeader({
+  title,
+  back,
+  action,
+  children,
+}: {
+  title: string;
+  back?: { href: string; label: string };
+  action?: React.ReactNode;
+  children?: React.ReactNode;
+}) {
+  return (
+    <header>
+      {back && (
+        <Link href={back.href} className="mb-2 inline-block text-sm text-muted-foreground hover:text-foreground">
+          ← {back.label}
+        </Link>
+      )}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+          {children && <div className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{children}</div>}
+        </div>
+        {action}
+      </div>
+    </header>
+  );
+}
+
+// ---------------------------------------------------------------- Segmented
+/** A single choice from a few short options. */
+export function Segmented<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex max-w-full rounded-md border border-border bg-card p-1">
+      {options.map((o) => (
+        <button
+          type="button"
+          key={o.value}
+          aria-pressed={o.value === value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "rounded px-3.5 py-1.5 text-sm transition-colors",
+            o.value === value
+              ? "bg-primary font-medium text-primary-foreground"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // ---------------------------------------------------------------- Card
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
@@ -246,7 +323,7 @@ export function Toaster() {
   const active = useToasts();
   if (active.length === 0) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-20 z-[100] flex flex-col items-center gap-2 px-4 sm:items-end sm:px-6 lg:bottom-4">
       {active.map((t) => (
         <div
           key={t.id}

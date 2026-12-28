@@ -227,13 +227,61 @@ export async function overview(userId: string): Promise<Overview> {
   };
 }
 
+export type NextTopic = {
+  key: string;
+  label: string;
+  category: string;
+  attempted: number;
+  total: number;
+};
+
+/**
+ * What to work on next among the given categories: topics you have tried and
+ * found hard, then ones you have not opened.
+ *
+ * "Hard" is judged on the questions you attempted. Topic mastery counts every
+ * unopened question as zero, so ranking on it alone would call a topic weak for
+ * being large.
+ */
+export async function topicsToWorkOn(
+  userId: string,
+  categories: string[],
+  take = 5,
+): Promise<NextTopic[]> {
+  const [maps, topics] = await Promise.all([
+    loadMasteryMaps(userId),
+    prisma.topic.findMany({
+      where: { category: { in: categories } },
+      select: { slug: true, category: true, weight: true },
+    }),
+  ]);
+  const bySlug = new Map(topics.map((t) => [t.slug, t]));
+  const rows = maps.topics.flatMap((t) => {
+    const topic = bySlug.get(t.key);
+    if (!topic) return [];
+    const level = t.attempted > 0 ? (t.mastery * t.total) / t.attempted : null;
+    return [{ ...t, ...topic, level }];
+  });
+
+  const hard = rows.filter((t) => t.level !== null && t.level < 60).sort((a, b) => a.level! - b.level!);
+  const untouched = rows.filter((t) => t.level === null).sort((a, b) => b.weight - a.weight);
+  return [...hard, ...untouched].slice(0, take).map((t) => ({
+    key: t.key,
+    label: t.label,
+    category: t.category,
+    attempted: t.attempted,
+    total: t.total,
+  }));
+}
+
 export type WeeklyReview = {
   weekStart: string;
   weekEnd: string;
   totalSeconds: number;
   byCategory: { category: string; count: number }[];
   outcomes: Record<string, number>;
-  weakestAreas: { label: string; mastery: number }[];
+  /** Answers per day, oldest first, including days with none. */
+  days: { date: string; count: number }[];
   daysActive: number;
   planned: number;
   completed: number;
@@ -250,26 +298,21 @@ export async function weeklyReview(userId: string, weeksAgo = 0): Promise<Weekly
 
   const attempts = await prisma.attempt.findMany({
     where: { userId, createdAt: { gte: start, lte: end } },
-    include: { question: { include: { topic: true } } },
+    include: { question: { select: { category: true } } },
   });
 
   const byCategory = new Map<string, number>();
   const outcomes: Record<string, number> = {};
   let totalSeconds = 0;
-  const days = new Set<string>();
+  const perDay = new Map<string, number>();
 
   for (const a of attempts) {
     byCategory.set(a.question.category, (byCategory.get(a.question.category) ?? 0) + 1);
     outcomes[a.outcome] = (outcomes[a.outcome] ?? 0) + 1;
     if (a.timed) totalSeconds += a.seconds;
-    days.add(dateKey(a.createdAt));
+    const day = dateKey(a.createdAt);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
   }
-
-  // Weakest areas are computed over the topics actually touched this week,
-  // falling back to the global weakest when the week was quiet.
-  const touched = new Set(attempts.map((a) => a.question.topic.slug));
-  const all = await loadMasteryMaps(userId);
-  const pool = touched.size > 0 ? all.topics.filter((t) => touched.has(t.key)) : all.topics;
 
   const plans = await prisma.dailyPlan.findMany({
     where: { userId, date: { gte: dateKey(start), lte: dateKey(end) } },
@@ -284,8 +327,13 @@ export async function weeklyReview(userId: string, weeksAgo = 0): Promise<Weekly
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => b.count - a.count),
     outcomes,
-    weakestAreas: pool.slice(0, 5).map((t) => ({ label: t.label, mastery: t.mastery })),
-    daysActive: days.size,
+    days: Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(d.getDate() + i);
+      const date = dateKey(d);
+      return { date, count: perDay.get(date) ?? 0 };
+    }),
+    daysActive: perDay.size,
     planned: plans.reduce((s, p) => s + p.tasks.length, 0),
     completed: plans.reduce((s, p) => s + p.tasks.filter((t) => t.status === "done").length, 0),
   };

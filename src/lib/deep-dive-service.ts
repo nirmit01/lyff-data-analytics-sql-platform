@@ -1,13 +1,14 @@
 import { prisma } from "./db";
+import { searchAll } from "./search";
 import { SECTION_BY_SLUG, SECTIONS, type Domain } from "@/data/deep-dive/types";
 
 /**
- * Deep Dive queries.
+ * Library queries.
  *
  * Every function takes `userId` first and scopes progress to that user, exactly
- * as `plan-service.ts` does. Nothing here reads or writes `Question`,
- * `UserProgress`, `DailyPlan`, `DailyTask` or `Attempt` — the Daily Practice
- * tables are untouched by this module by construction.
+ * as `plan-service.ts` does. Nothing here writes to the Daily Practice tables.
+ * It does read `Question`: most library questions are also in the practice bank,
+ * and solving one there has to count here too.
  *
  * Like `plan-service.ts`, and unlike `auth.ts`, this module deliberately omits
  * the `server-only` marker. It touches no cookies and no Next-specific API, so
@@ -41,60 +42,68 @@ function parseCode(s: string | null | undefined): { lang: string; label?: string
   }
 }
 
-/** Counts per section, for the landing page and the progress rail. */
-export async function sectionSummaries(userId: string) {
-  const [totals, solved] = await Promise.all([
-    prisma.deepDiveContent.groupBy({
-      by: ["section", "contentType"],
-      _count: { _all: true },
-    }),
-    prisma.deepDiveProgress.findMany({
-      where: { userId, status: { in: DONE } },
-      select: { content: { select: { section: true, contentType: true } } },
-    }),
-  ]);
+const BANK_SOLVED = new Set(["solved", "solved_quickly", "solved_with_hint", "mastered"]);
 
-  const solvedCount = new Map<string, number>();
-  for (const row of solved) {
-    const key = `${row.content.section}|${row.content.contentType}`;
-    solvedCount.set(key, (solvedCount.get(key) ?? 0) + 1);
-  }
-
-  return SECTIONS.map((s) => {
-    const rows = totals.filter((t) => t.section === s.slug);
-    const conceptTotal = rows
-      .filter((r) => r.contentType === "CONCEPT" || r.contentType === "INDUSTRY_PRIMER")
-      .reduce((a, r) => a + r._count._all, 0);
-    const questionTotal = rows
-      .filter((r) => r.contentType !== "CONCEPT" && r.contentType !== "INDUSTRY_PRIMER")
-      .reduce((a, r) => a + r._count._all, 0);
-
-    const conceptDone =
-      (solvedCount.get(`${s.slug}|CONCEPT`) ?? 0) +
-      (solvedCount.get(`${s.slug}|INDUSTRY_PRIMER`) ?? 0);
-    const questionDone =
-      (solvedCount.get(`${s.slug}|QUESTION`) ?? 0) +
-      (solvedCount.get(`${s.slug}|CASE`) ?? 0) +
-      (solvedCount.get(`${s.slug}|GUESSTIMATE`) ?? 0);
-
-    return {
-      ...s,
-      conceptTotal,
-      questionTotal,
-      conceptDone,
-      questionDone,
-      total: conceptTotal + questionTotal,
-    };
-  });
+function fromBankStatus(status: string | undefined): ProgressStatus {
+  if (!status || status === "not_started") return "NOT_STARTED";
+  if (BANK_SOLVED.has(status)) return "SOLVED";
+  return status === "attempted" ? "ATTEMPTED" : "NEEDS_REVIEW";
 }
 
-export async function domainSummaries(userId: string) {
-  const sections = await sectionSummaries(userId);
-  const domains: Domain[] = ["DATA", "PRODUCT", "CONSULTING"];
-  return domains.map((d) => ({
-    domain: d,
-    sections: sections.filter((s) => s.domain === d),
-  }));
+type Twin = { questionId: string; status: ProgressStatus };
+
+/**
+ * Library questions that are also in the practice bank, keyed by library id.
+ *
+ * They used to be two copies with two ticks, so solving one in Today left it
+ * unsolved here. The bank copy is the one you answer; its result wins, and an
+ * older library mark still counts where the bank has none.
+ */
+async function bankTwins(userId: string): Promise<Map<string, Twin>> {
+  const rows = await prisma.question.findMany({
+    where: { deepDiveId: { not: null } },
+    select: { id: true, deepDiveId: true, progress: { where: { userId }, select: { status: true } } },
+  });
+  return new Map(
+    rows.map((r) => [
+      r.deepDiveId!,
+      { questionId: r.id, status: fromBankStatus(r.progress[0]?.status) },
+    ]),
+  );
+}
+
+function combinedStatus(own: string | undefined, twin: Twin | undefined): ProgressStatus {
+  if (twin && twin.status !== "NOT_STARTED") return twin.status;
+  return (own ?? "NOT_STARTED") as ProgressStatus;
+}
+
+const isReading = (contentType: string) =>
+  contentType === "CONCEPT" || contentType === "INDUSTRY_PRIMER";
+
+/** Counts per topic, for the Library page and each topic's header. */
+export async function sectionSummaries(userId: string) {
+  const [items, progress, twins] = await Promise.all([
+    prisma.deepDiveContent.findMany({ select: { id: true, section: true, contentType: true } }),
+    prisma.deepDiveProgress.findMany({ where: { userId }, select: { contentId: true, status: true } }),
+    bankTwins(userId),
+  ]);
+  const own = new Map(progress.map((p) => [p.contentId, p.status]));
+
+  return SECTIONS.map((s) => {
+    const count = { conceptTotal: 0, conceptDone: 0, questionTotal: 0, questionDone: 0 };
+    for (const item of items) {
+      if (item.section !== s.slug) continue;
+      const done = DONE.includes(combinedStatus(own.get(item.id), twins.get(item.id)));
+      if (isReading(item.contentType)) {
+        count.conceptTotal++;
+        if (done) count.conceptDone++;
+      } else {
+        count.questionTotal++;
+        if (done) count.questionDone++;
+      }
+    }
+    return { ...s, ...count, total: count.conceptTotal + count.questionTotal };
+  });
 }
 
 export type ListFilters = {
@@ -103,7 +112,6 @@ export type ListFilters = {
   sourceType?: string;
   company?: string;
   status?: string;
-  q?: string;
 };
 
 /** The list behind a Concepts or Questions page. */
@@ -116,33 +124,33 @@ export async function listContent(
   const types =
     kind === "concepts" ? ["CONCEPT", "INDUSTRY_PRIMER"] : ["QUESTION", "CASE", "GUESSTIMATE"];
 
-  const rows = await prisma.deepDiveContent.findMany({
-    where: {
-      section,
-      contentType: { in: types },
-      ...(filters.category ? { category: filters.category } : {}),
-      ...(filters.difficulty ? { difficulty: filters.difficulty } : {}),
-      ...(filters.sourceType ? { sourceType: filters.sourceType } : {}),
-      ...(filters.company ? { company: filters.company } : {}),
-      ...(filters.q
-        ? {
-            OR: [
-              { title: { contains: filters.q } },
-              { question: { contains: filters.q } },
-              { tags: { contains: filters.q } },
-            ],
-          }
-        : {}),
-    },
-    include: {
-      progress: { where: { userId } },
-      sources: true,
-    },
-    orderBy: [{ category: "asc" }, { difficulty: "asc" }, { title: "asc" }],
-  });
+  const [rows, twins] = await Promise.all([
+    prisma.deepDiveContent.findMany({
+      where: {
+        section,
+        contentType: { in: types },
+        ...(filters.category ? { category: filters.category } : {}),
+        ...(filters.difficulty ? { difficulty: filters.difficulty } : {}),
+        ...(filters.sourceType ? { sourceType: filters.sourceType } : {}),
+        ...(filters.company ? { company: filters.company } : {}),
+      },
+      include: {
+        progress: { where: { userId } },
+        sources: true,
+      },
+      orderBy: [{ category: "asc" }, { title: "asc" }],
+    }),
+    bankTwins(userId),
+  ]);
+
+  // Easy first. The database can only sort the words, which put Hard before Medium.
+  const level = (d: string) => ["Easy", "Medium", "Hard"].indexOf(d);
+  rows.sort((a, b) => a.category.localeCompare(b.category) || level(a.difficulty) - level(b.difficulty));
 
   const shaped = rows.map((r) => ({
     id: r.id,
+    // Answer it where the answer counts; read it here when there is no bank copy.
+    href: twins.has(r.id) ? `/question/${twins.get(r.id)!.questionId}` : `/library/content/${r.id}`,
     title: r.title,
     category: r.category,
     difficulty: r.difficulty,
@@ -153,27 +161,11 @@ export async function listContent(
     question: r.question,
     tags: parseArr(r.tags),
     sourceCount: r.sources.length,
-    status: (r.progress[0]?.status ?? "NOT_STARTED") as ProgressStatus,
+    status: combinedStatus(r.progress[0]?.status, twins.get(r.id)),
     bookmarked: r.progress[0]?.bookmarked ?? false,
   }));
 
   return filters.status ? shaped.filter((s) => s.status === filters.status) : shaped;
-}
-
-/** Distinct filter values actually present in a section, so no chip is a dead end. */
-export async function sectionFacets(section: string) {
-  const rows = await prisma.deepDiveContent.findMany({
-    where: { section },
-    select: { category: true, difficulty: true, sourceType: true, company: true },
-  });
-  const uniq = (xs: (string | null)[]) =>
-    [...new Set(xs.filter((x): x is string => Boolean(x)))].sort();
-  return {
-    categories: uniq(rows.map((r) => r.category)),
-    difficulties: ["Easy", "Medium", "Hard"].filter((d) => rows.some((r) => r.difficulty === d)),
-    sourceTypes: uniq(rows.map((r) => r.sourceType)),
-    companies: uniq(rows.map((r) => r.company)),
-  };
 }
 
 /** One content page, with its sources, progress and resolved related items. */
@@ -183,6 +175,12 @@ export async function getContent(userId: string, id: string) {
     include: { sources: true, progress: { where: { userId } } },
   });
   if (!row) return null;
+
+  const [twins, siblings] = await Promise.all([
+    bankTwins(userId),
+    listContent(userId, row.section, isReading(row.contentType) ? "concepts" : "questions"),
+  ]);
+  const at = siblings.findIndex((x) => x.id === id);
 
   const relatedIds = parseArr(row.relatedIds);
   const related = relatedIds.length
@@ -209,42 +207,53 @@ export async function getContent(userId: string, id: string) {
     commonMistakes: parseArr(row.commonMistakes),
     followUps: parseArr(row.followUps),
     code: parseCode(row.codeBlocks),
-    related,
+    related: related.map((r) => ({
+      ...r,
+      href: twins.has(r.id) ? `/question/${twins.get(r.id)!.questionId}` : `/library/content/${r.id}`,
+    })),
     progress: row.progress[0] ?? null,
+    questionId: twins.get(id)?.questionId ?? null,
+    next: siblings[at + 1] ?? null,
     section: row.section,
     sectionDef: SECTION_BY_SLUG[row.section],
   };
 }
 
-/** Global Deep Dive search across every section. */
+/** Search the library. `inBank` marks questions the practice bank also holds. */
 export async function searchDeepDive(userId: string, term: string) {
   if (!term.trim()) return [];
-  const rows = await prisma.deepDiveContent.findMany({
-    where: {
-      OR: [
-        { title: { contains: term } },
-        { question: { contains: term } },
-        { tags: { contains: term } },
-        { category: { contains: term } },
-      ],
-    },
-    include: { progress: { where: { userId } } },
-    take: 80,
-    orderBy: [{ contentType: "asc" }, { title: "asc" }],
-  });
+  const [rows, twins] = await Promise.all([
+    prisma.deepDiveContent.findMany({
+      select: {
+        id: true,
+        title: true,
+        section: true,
+        contentType: true,
+        category: true,
+        difficulty: true,
+        question: true,
+        explanation: true,
+        tags: true,
+      },
+    }),
+    bankTwins(userId),
+  ]);
 
-  return rows.map((r) => ({
+  return searchAll(
+    rows.map((r) => ({
+      ...r,
+      body: `${r.question ?? ""} ${r.explanation ?? ""}`,
+      extra: `${r.category} ${r.tags}`,
+    })),
+    term,
+  ).map((r) => ({
     id: r.id,
     title: r.title,
-    section: r.section,
     sectionName: SECTION_BY_SLUG[r.section]?.name ?? r.section,
-    domain: r.domain,
     contentType: r.contentType,
     category: r.category,
     difficulty: r.difficulty,
-    sourceType: r.sourceType,
-    company: r.company,
-    status: (r.progress[0]?.status ?? "NOT_STARTED") as ProgressStatus,
+    inBank: twins.has(r.id),
   }));
 }
 
@@ -267,97 +276,25 @@ export async function bookmarks(userId: string) {
   }));
 }
 
-/**
- * Weak categories within a section (spec section 48).
- *
- * "Weak" here means low completion of what has been started, which is the only
- * honest signal available: Deep Dive questions are self-assessed, so there is
- * no graded score to average. Reported as a percentage of attempted-or-solved
- * items that reached SOLVED.
- */
-export async function weakCategories(userId: string, section?: string) {
-  const rows = await prisma.deepDiveProgress.findMany({
-    where: {
-      userId,
-      status: { in: ["ATTEMPTED", "SOLVED", "NEEDS_REVIEW"] },
-      ...(section ? { content: { section } } : {}),
-    },
-    select: { status: true, content: { select: { category: true, section: true } } },
-  });
-
-  const agg = new Map<string, { section: string; category: string; solved: number; total: number }>();
-  for (const r of rows) {
-    const key = `${r.content.section}|${r.content.category}`;
-    const cur = agg.get(key) ?? {
-      section: r.content.section,
-      category: r.content.category,
-      solved: 0,
-      total: 0,
-    };
-    cur.total++;
-    if (r.status === "SOLVED") cur.solved++;
-    agg.set(key, cur);
-  }
-
-  return [...agg.values()]
-    .filter((a) => a.total >= 2)
-    .map((a) => ({ ...a, pct: Math.round((a.solved / a.total) * 100) }))
-    .sort((a, b) => a.pct - b.pct)
-    .slice(0, 8);
-}
-
-/** Overall Deep Dive progress, and per-domain rollup for the progress page. */
-export async function deepDiveOverview(userId: string) {
-  const sections = await sectionSummaries(userId);
-
+/** Everything the Library page shows: topics by area, and where you left off. */
+export async function libraryOverview(userId: string) {
   const domains: Domain[] = ["DATA", "PRODUCT", "CONSULTING"];
-  const byDomain = domains.map((domain) => {
-    const rows = sections.filter((s) => s.domain === domain);
-    const conceptTotal = rows.reduce((a, s) => a + s.conceptTotal, 0);
-    const questionTotal = rows.reduce((a, s) => a + s.questionTotal, 0);
-    const conceptDone = rows.reduce((a, s) => a + s.conceptDone, 0);
-    const questionDone = rows.reduce((a, s) => a + s.questionDone, 0);
-    return {
-      domain,
-      sections: rows,
-      conceptTotal,
-      questionTotal,
-      conceptDone,
-      questionDone,
-      total: conceptTotal + questionTotal,
-      done: conceptDone + questionDone,
-    };
-  });
-
-  const statusCounts = await prisma.deepDiveProgress.groupBy({
-    where: { userId },
-    by: ["status"],
-    _count: { status: true },
-  });
-
-  const bookmarked = await prisma.deepDiveProgress.count({ where: { userId, bookmarked: true } });
-
-  const recent = await prisma.deepDiveProgress.findMany({
-    where: { userId, status: { not: "NOT_STARTED" } },
-    include: { content: { select: { id: true, title: true, section: true, contentType: true } } },
-    orderBy: { updatedAt: "desc" },
-    take: 12,
-  });
+  const [sections, saved, recent] = await Promise.all([
+    sectionSummaries(userId),
+    prisma.deepDiveProgress.count({ where: { userId, bookmarked: true } }),
+    prisma.deepDiveProgress.findFirst({
+      where: { userId, status: { not: "NOT_STARTED" } },
+      select: { content: { select: { section: true } } },
+      orderBy: { updatedAt: "desc" },
+    }),
+  ]);
 
   return {
-    byDomain,
-    total: sections.reduce((a, s) => a + s.total, 0),
-    done: sections.reduce((a, s) => a + s.conceptDone + s.questionDone, 0),
-    statusCounts: Object.fromEntries(statusCounts.map((s) => [s.status, s._count.status])),
-    bookmarked,
-    recent: recent.map((r) => ({
-      id: r.contentId,
-      title: r.content.title,
-      section: r.content.section,
-      sectionName: SECTION_BY_SLUG[r.content.section]?.name ?? r.content.section,
-      contentType: r.content.contentType,
-      status: r.status as ProgressStatus,
-      updatedAt: r.updatedAt,
+    byDomain: domains.map((domain) => ({
+      domain,
+      sections: sections.filter((s) => s.domain === domain && s.total > 0),
     })),
+    saved,
+    lastTopic: recent ? (sections.find((s) => s.slug === recent.content.section) ?? null) : null,
   };
 }

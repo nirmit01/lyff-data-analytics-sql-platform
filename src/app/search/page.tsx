@@ -1,181 +1,144 @@
 import Link from "next/link";
-import { SearchX } from "lucide-react";
 import { requireUserPage } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { Badge, EmptyState } from "@/components/ui";
+import { searchDeepDive } from "@/lib/deep-dive-service";
+import { searchAll } from "@/lib/search";
 import { SearchBar } from "@/components/search-bar";
-import {
-  CATEGORY_CLASS,
-  DIFFICULTY_CLASS,
-  STATUS_LABEL,
-  categorySlug,
-  cn,
-} from "@/lib/utils";
+import { QuestionRow } from "@/components/question-row";
+import { Badge, EmptyState, PageHeader } from "@/components/ui";
+import { DD_TYPE_LABEL, DIFFICULTY_CLASS, STATUS_LABEL } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
 const LIMIT = 40;
+const SOLVED = new Set(["solved", "solved_quickly", "solved_with_hint", "mastered"]);
+const EXAMPLES = ["window function", "retention", "Bayes", "XLOOKUP", "DAX", "pricing"];
 
-/**
- * One search across everything.
- *
- * Previously the only search lived inside the library and covered its own
- * content, so a question in the practice bank — the bulk of the app — could not
- * be found at all. This searches both and labels where each result lives.
- */
+/** One search across every question and everything in the Library. */
 export default async function SearchPage({
   searchParams,
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
   const user = await requireUserPage("/search");
-  const { q } = await searchParams;
-  const query = (q ?? "").trim();
+  const query = ((await searchParams).q ?? "").trim();
+  const ready = query.length >= 2;
 
-  if (query.length < 2) {
-    return (
-      <div className="space-y-6">
-        <Header />
-        <EmptyState
-          title="Search every question and concept"
-          body="Type at least two characters — try “window function”, “retention”, “Bayes” or “DAX”."
-        />
-      </div>
-    );
-  }
+  const [bank, library] = ready
+    ? await Promise.all([
+        prisma.question.findMany({
+          select: {
+            id: true,
+            title: true,
+            prompt: true,
+            category: true,
+            difficulty: true,
+            pattern: true,
+            topic: { select: { name: true } },
+            progress: { where: { userId: user.id }, select: { status: true } },
+          },
+          orderBy: { frequencyScore: "desc" },
+        }),
+        searchDeepDive(user.id, query),
+      ])
+    : [[], []];
 
-  const [questions, concepts] = await Promise.all([
-    prisma.question.findMany({
-      where: {
-        OR: [{ title: { contains: query } }, { prompt: { contains: query } }],
-      },
-      include: { topic: true, progress: { where: { userId: user.id } } },
-      orderBy: [{ frequencyScore: "desc" }],
-      take: LIMIT,
-    }),
-    prisma.deepDiveContent.findMany({
-      where: {
-        contentType: "CONCEPT",
-        OR: [{ title: { contains: query } }, { explanation: { contains: query } }],
-      },
-      take: 15,
-    }),
-  ]);
-
-  const total = questions.length + concepts.length;
+  const questions = searchAll(
+    bank.map((q) => ({
+      ...q,
+      body: q.prompt,
+      extra: `${q.category} ${q.topic.name} ${q.pattern ?? ""}`,
+    })),
+    query,
+  );
+  // Library questions that Practice also holds are already in the first list.
+  const reading = library.filter((r) => !r.inBank);
+  const total = questions.length + reading.length;
 
   return (
     <div className="space-y-6">
-      <Header />
+      <PageHeader title="Search" />
+      {/* On a desktop the bar at the top of every page is this same control. */}
+      <div className="lg:hidden">
+        <SearchBar autoFocus={!ready} />
+      </div>
 
-      <p className="text-sm text-muted-foreground">
-        {total === 0
-          ? "No matches."
-          : `${total} match${total === 1 ? "" : "es"} for “${query}”`}
-      </p>
-
-      {total === 0 && (
-        <div className="surface p-10 text-center">
-          <SearchX className="mx-auto size-6 text-muted-foreground" />
-          <p className="mt-3 text-sm font-medium">Nothing matched “{query}”</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-            Try a shorter or more common phrase — searching matches question titles and wording,
-            not answers.
+      {!ready && (
+        <div>
+          <p className="text-sm text-muted-foreground">
+            Find any question or Library page by a word in it. For example:
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {EXAMPLES.map((e) => (
+              <Link
+                key={e}
+                href={`/search?q=${encodeURIComponent(e)}`}
+                className="rounded-md border border-border bg-card px-3 py-1.5 text-sm transition-colors hover:border-primary/60"
+              >
+                {e}
+              </Link>
+            ))}
+          </div>
         </div>
+      )}
+
+      {ready && total === 0 && (
+        <EmptyState title={`Nothing matches “${query}”`} body="Try one shorter or more common word." />
       )}
 
       {questions.length > 0 && (
         <section>
-          <h2 className="stat-label mb-2">Practice questions ({questions.length})</h2>
-          <div className="surface divide-y divide-border">
-            {questions.map((question) => {
-              const status = question.progress[0]?.status ?? "not_started";
+          <h2 className="mb-2 text-lg font-semibold tracking-tight">
+            Questions{" "}
+            <span className="text-sm font-normal tabular-nums text-muted-foreground">
+              {questions.length > LIMIT ? `first ${LIMIT} of ${questions.length}` : questions.length}
+            </span>
+          </h2>
+          <div className="surface divide-y divide-border overflow-hidden">
+            {questions.slice(0, LIMIT).map((q) => {
+              const status = q.progress[0]?.status ?? "not_started";
               return (
-                <Link
-                  key={question.id}
-                  href={`/question/${question.id}`}
-                  className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
+                <QuestionRow
+                  key={q.id}
+                  href={`/question/${q.id}`}
+                  title={q.title}
+                  detail={`${q.category} · ${q.topic.name}`}
+                  state={SOLVED.has(status) ? "done" : status === "not_started" ? "none" : "started"}
+                  stateLabel={STATUS_LABEL[status]}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium">{question.title}</span>
-                      {status !== "not_started" && (
-                        <Badge
-                          className={cn(
-                            status === "mastered" && "border-easy/30 bg-easy/10 text-easy",
-                            status === "needs_review" && "border-hard/30 bg-hard/10 text-hard",
-                          )}
-                        >
-                          {STATUS_LABEL[status]}
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {question.topic.name}
-                      {question.prompt ? ` · ${question.prompt.slice(0, 90)}` : ""}
-                    </div>
-                  </div>
-                  <Badge className={DIFFICULTY_CLASS[question.difficulty]}>
-                    {question.difficulty}
-                  </Badge>
-                  <Badge className={CATEGORY_CLASS[question.category]}>{question.category}</Badge>
-                </Link>
+                  <Badge className={DIFFICULTY_CLASS[q.difficulty]}>{q.difficulty}</Badge>
+                </QuestionRow>
               );
             })}
           </div>
-          {questions.length === LIMIT && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Showing the first {LIMIT}. Narrow the search to see more.
-            </p>
-          )}
         </section>
       )}
 
-      {concepts.length > 0 && (
+      {reading.length > 0 && (
         <section>
-          <h2 className="stat-label mb-2">Concepts to read ({concepts.length})</h2>
-          <div className="surface divide-y divide-border">
-            {concepts.map((c) => (
+          <h2 className="mb-2 text-lg font-semibold tracking-tight">
+            Library{" "}
+            <span className="text-sm font-normal tabular-nums text-muted-foreground">
+              {reading.length}
+            </span>
+          </h2>
+          <div className="surface divide-y divide-border overflow-hidden">
+            {reading.map((r) => (
               <Link
-                key={c.id}
-                href={`/library/content/${c.id}`}
-                className="flex flex-wrap items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
+                key={r.id}
+                href={`/library/content/${r.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-accent"
               >
-                <div className="min-w-0 flex-1">
-                  <span className="truncate text-sm font-medium">{c.title}</span>
-                  <div className="mt-0.5 text-xs text-muted-foreground">{c.category}</div>
-                </div>
-                <Badge>Concept</Badge>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium">{r.title}</span>
+                  <span className="block text-xs text-muted-foreground">{r.sectionName}</span>
+                </span>
+                <Badge className="shrink-0">{DD_TYPE_LABEL[r.contentType]}</Badge>
               </Link>
             ))}
           </div>
         </section>
       )}
-
-      {questions.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          Looking for a whole topic instead?{" "}
-          <Link
-            href={`/bank/${categorySlug(questions[0].category)}`}
-            className="text-primary hover:underline"
-          >
-            Browse the {questions[0].category} bank →
-          </Link>
-        </p>
-      )}
-    </div>
-  );
-}
-
-function Header() {
-  return (
-    <div>
-      <div className="stat-label">Search</div>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight">Find anything</h1>
-      <div className="mt-4 max-w-xl">
-        <SearchBar autoFocus />
-      </div>
     </div>
   );
 }

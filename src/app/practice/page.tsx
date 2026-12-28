@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Building2 } from "lucide-react";
 import { requireUserPage } from "@/lib/auth";
 import { activeTrackFor, trackSettings } from "@/lib/plan-service";
 import { categoryProgress, type CategoryProgress } from "@/lib/stats";
 import { TRACK_CATEGORIES, type Track } from "@/data/types";
-import { Meter } from "@/components/ui";
+import { LinkButton, Meter, PageHeader } from "@/components/ui";
 import { categorySlug } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -25,17 +25,25 @@ export default async function PracticePage() {
 
   return (
     <div className="space-y-7">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Practice</h1>
-        <p className="mt-0.5 text-sm text-muted-foreground">
-          Pick a topic and work through as much as you like. It all counts toward your progress.
-        </p>
-      </div>
+      <PageHeader
+        title="Practice"
+        action={
+          <LinkButton href="/companies" variant="outline" size="sm">
+            <Building2 className="size-4" />
+            By company
+          </LinkButton>
+        }
+      >
+        Pick a topic and work through as much as you like. It all counts toward your progress.
+      </PageHeader>
 
       <section>
-        <h2 className="mb-3 text-sm font-medium text-muted-foreground">
-          For {track} ·{" "}
-          <Link href="/tracks" className="hover:text-foreground hover:underline">
+        <h2 className="mb-3 text-lg font-semibold tracking-tight">
+          For {track}{" "}
+          <Link
+            href="/tracks"
+            className="ml-1 text-sm font-normal text-muted-foreground hover:text-foreground hover:underline"
+          >
             change
           </Link>
         </h2>
@@ -48,7 +56,7 @@ export default async function PracticePage() {
 
       {others.length > 0 && (
         <section>
-          <h2 className="mb-3 text-sm font-medium text-muted-foreground">Other topics</h2>
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Other topics</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {others.map((c) => (
               <TopicCard key={c.category} c={c} />

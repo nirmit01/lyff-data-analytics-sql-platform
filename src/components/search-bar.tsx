@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 
 /**
@@ -12,9 +12,16 @@ import { Search } from "lucide-react";
  * shipping the whole bank to the browser just to filter it.
  */
 export function SearchBar({ autoFocus = false }: { autoFocus?: boolean }) {
-  const router = useRouter();
   const params = useSearchParams();
-  const [value, setValue] = useState(params.get("q") ?? "");
+  // Only the search page's own query. Question banks use ?q= for their filter.
+  const query = usePathname() === "/search" ? (params.get("q") ?? "") : "";
+  // Keyed, so a search started elsewhere on the page shows up in the box.
+  return <SearchBox key={query} initial={query} autoFocus={autoFocus} />;
+}
+
+function SearchBox({ initial, autoFocus }: { initial: string; autoFocus: boolean }) {
+  const router = useRouter();
+  const [value, setValue] = useState(initial);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -33,7 +40,7 @@ export function SearchBar({ autoFocus = false }: { autoFocus?: boolean }) {
         onChange={(e) => setValue(e.target.value)}
         placeholder="Search questions and concepts…"
         aria-label="Search questions and concepts"
-        className="h-9 w-full rounded-md border border-border bg-background pl-9 pr-3 text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
+        className="h-10 w-full rounded-md border border-input bg-card pl-9 pr-3 text-base lg:h-9 lg:text-sm outline-none transition-colors focus:border-primary focus:ring-2 focus:ring-primary/20"
       />
     </form>
   );

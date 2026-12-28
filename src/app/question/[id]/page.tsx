@@ -125,7 +125,7 @@ export default async function QuestionPage({ params }: { params: Promise<{ id: s
               ))}
             {q.sourceNote && <p className="text-xs text-muted-foreground">{q.sourceNote}</p>}
             {q.deepDiveId && (
-              <Link href={`/deep-dive/content/${q.deepDiveId}`} className="block text-primary hover:underline">
+              <Link href={`/library/content/${q.deepDiveId}`} className="block text-primary hover:underline">
                 Read it in the Library →
               </Link>
             )}

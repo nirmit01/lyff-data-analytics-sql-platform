@@ -326,19 +326,28 @@ export async function trackSettings(userId: string, track: string): Promise<Trac
   const all = parseJson<Record<string, Partial<TrackConfig>>>(settings.trackConfig, {});
   const forTrack = all[track] ?? {};
 
-  /**
-   * The account-level list is the fallback for every track, Custom included.
-   *
-   * Excluding Custom here was a mistake: Settings writes the account-level
-   * field, so a Custom user who unticked Power BI got an empty per-track list,
-   * which the planner reads as "no restriction" and hands back every category —
-   * including the one they had just removed.
-   */
   return {
     dailyMinutes: forTrack.dailyMinutes ?? settings.dailyMinutes,
-    focusCategories:
-      forTrack.focusCategories ?? parseJson<string[]>(settings.focusCategories, []),
+    focusCategories: focusFor(all, track, parseJson<string[]>(settings.focusCategories, [])),
   };
+}
+
+/**
+ * The topics chosen for one track. Empty means no restriction.
+ *
+ * The account-level list predates tracks, so it only speaks for accounts that
+ * have never saved a track. After that it holds whichever track was saved last:
+ * falling back to it gave someone who set up Data Analyst and then switched to
+ * Data Science only the topics the two share, with no DSA or ML at all.
+ */
+export function focusFor(
+  byTrack: Record<string, Partial<TrackConfig>>,
+  track: string,
+  accountLevel: string[],
+): string[] {
+  const own = byTrack[track]?.focusCategories;
+  if (own) return own;
+  return Object.keys(byTrack).length === 0 ? accountLevel : [];
 }
 
 /** The track the app is currently showing for this account. */

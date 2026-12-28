@@ -1,4 +1,5 @@
 import { prisma } from "../src/lib/db";
+import { SECTIONS } from "../src/data/deep-dive/types";
 import { ensureTestUser } from "./test-user";
 import {
   sectionSummaries,
@@ -6,7 +7,6 @@ import {
   getContent,
   searchDeepDive,
   bookmarks,
-  weakCategories,
 } from "../src/lib/deep-dive-service";
 
 /**
@@ -37,7 +37,7 @@ async function main() {
 
   console.log("\nQueries");
   const sections = await sectionSummaries(user.id);
-  check("sectionSummaries returns all 14 sections", sections.length === 14, `${sections.length}`);
+  check("sectionSummaries returns every section", sections.length === SECTIONS.length, `${sections.length}`);
   check(
     "every section has content",
     sections.every((s) => s.total > 0),
@@ -96,8 +96,6 @@ async function main() {
       { userId: user.id, contentId: "xl-q-xlookup", status: "NEEDS_REVIEW", attempts: 1 },
     ],
   });
-  const weak = await weakCategories(user.id, "excel");
-  check("weak categories computed", weak.length > 0, weak.map((w) => `${w.category} ${w.pct}%`).join(", "));
 
   console.log("\nIsolation");
   const after = await dailyPracticeSnapshot();
