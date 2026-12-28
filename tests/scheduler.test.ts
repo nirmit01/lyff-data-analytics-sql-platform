@@ -145,9 +145,12 @@ describe("the 150-minute constraint", () => {
 describe("plan composition", () => {
   it("covers the default category structure at 150 minutes", () => {
     const plan = generatePlan(bank(), opts());
-    const labels = new Set(plan.slotSummary.map((s) => s.slot));
+    const categories = plan.tasks.map((t) => t.question.category);
     for (const { slot } of DEFAULT_SLOTS) {
-      expect(labels.has(slot.label), `missing slot ${slot.label}`).toBe(true);
+      expect(
+        categories.some((c) => slot.categories.includes(c)),
+        `nothing from ${slot.label}`,
+      ).toBe(true);
     }
   });
 

@@ -82,6 +82,12 @@ export type SchedulerOptions = {
   track?: string;
   /** The categories a Custom track was built from. */
   customCategories?: string[];
+  /**
+   * How many days this track has had before today. Decides whose turn it is in
+   * a slot that takes turns. Counting days practised rather than calendar days
+   * means someone who shows up every third day still sees every tool.
+   */
+  turn?: number;
 };
 
 export type PlannedTask = {
@@ -101,7 +107,12 @@ export type GeneratedPlan = {
 };
 
 /** Slot definition: a labelled bucket that draws from one or more categories. */
-export type Slot = { label: string; categories: string[] };
+export type Slot = {
+  label: string;
+  categories: string[];
+  /** The categories take the slot in turn, a day each, instead of competing for it. */
+  takesTurns?: boolean;
+};
 
 /**
  * The shape of a day, covering both tracks this app prepares you for.
@@ -117,7 +128,12 @@ export type Slot = { label: string; categories: string[] };
  */
 export const DEFAULT_SLOTS: { slot: Slot; count: number }[] = [
   { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
-  { slot: { label: "Excel/BI", categories: ["Excel", "Power BI", "Tableau"] }, count: 1 },
+  // In turn, because Power BI questions outscore Excel ones: competing for the
+  // slot, Excel came up once in a fortnight.
+  {
+    slot: { label: "Excel/BI", categories: ["Excel", "Power BI", "Tableau"], takesTurns: true },
+    count: 1,
+  },
   { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
   { slot: { label: "Case & Estimation", categories: ["Root Cause", "Guesstimate"] }, count: 1 },
   { slot: { label: "ML/Python", categories: ["ML", "Python"] }, count: 1 },
@@ -385,13 +401,30 @@ export function effectiveScore(q: SchedulerQuestion, opts: SchedulerOptions): nu
 // --------------------------------------------------------------------------
 
 /**
+ * Narrows a slot that takes turns to the one category it belongs to today.
+ *
+ * It becomes that category's own slot, so an unfinished Power BI question
+ * carried over from yesterday does not use up Excel's turn. Topics with nothing
+ * left to offer, or switched off in Settings, are passed over.
+ */
+function whoseTurn(slot: Slot, questions: SchedulerQuestion[], turn: number): Slot {
+  if (!slot.takesTurns) return slot;
+  const open = slot.categories.filter((c) =>
+    questions.some((q) => q.category === c && !isSolved(q)),
+  );
+  if (open.length === 0) return slot;
+  const today = open[turn % open.length];
+  return { label: today, categories: [today] };
+}
+
+/**
  * Turns the default structure into a concrete list of slots for today,
  * shifting emphasis toward whatever the user is weakest at.
  */
 export function resolveSlots(
   questions: SchedulerQuestion[],
   opts: SchedulerOptions,
-): { slots: Slot[]; notes: string[] } {
+): { slots: Slot[]; covered: Set<string>; notes: string[] } {
   const notes: string[] = [];
   const shape =
     opts.track === "Custom"
@@ -441,11 +474,14 @@ export function resolveSlots(
   // Fill the most asked topics first. Whatever comes last gets the leftover
   // minutes, which at 90 a day left analysts with nothing but Easy SQL.
   const rank = (s: Slot) => Math.min(...s.categories.map((c) => topicRank(opts.track, c)));
-  plan.sort((a, b) => rank(a.slot) - rank(b.slot));
-
   const slots: Slot[] = [];
-  for (const p of plan) for (let i = 0; i < p.count; i++) slots.push(p.slot);
-  return { slots, notes };
+  for (const p of plan) {
+    for (let i = 0; i < p.count; i++) slots.push(whoseTurn(p.slot, questions, (opts.turn ?? 0) + i));
+  }
+  slots.sort((a, b) => rank(a) - rank(b));
+
+  const covered = new Set(plan.filter((p) => p.count > 0).flatMap((p) => p.slot.categories));
+  return { slots, covered, notes };
 }
 
 // --------------------------------------------------------------------------
@@ -481,7 +517,7 @@ export function generatePlan(
   opts: SchedulerOptions,
 ): GeneratedPlan {
   const budget = Math.max(0, opts.dailyMinutes);
-  const { slots, notes } = resolveSlots(questions, opts);
+  const { slots, covered, notes } = resolveSlots(questions, opts);
 
   const chosen: PlannedTask[] = [];
   const usedIds = new Set<string>();
@@ -645,10 +681,8 @@ export function generatePlan(
    * Without this, leftover minutes were filled from the entire bank — so a
    * Custom track set to "Business Analysis and SQL" could still be handed a
    * machine learning question, which is exactly the thing a chosen track is
-   * supposed to prevent. The union of the resolved slots is the right bound:
-   * it is whatever this track legitimately covers today.
+   * supposed to prevent.
    */
-  const allowedCategories = new Set(slots.flatMap((s) => s.categories));
   while (remaining > 0) {
     // Below the floor the day is too short to be worth sitting down for, so keep
     // adding. Above it, only a couple of genuinely high-value extras.
@@ -661,7 +695,7 @@ export function generatePlan(
           !usedIds.has(q.id) &&
           !isSolved(q) &&
           q.estimatedMinutes <= remaining &&
-          (allowedCategories.size === 0 || allowedCategories.has(q.category)),
+          (covered.size === 0 || covered.has(q.category)),
       )
       .map((q) => {
         let score = effectiveScore(q, opts);

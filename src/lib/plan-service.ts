@@ -374,12 +374,13 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
   const existing = await findPlan(userId, date, track);
   if (existing && !force) return reconcileSolvedTasks(userId, existing);
 
-  const [allQuestions, baseOpts, dayNumber, carriedOver, config] = await Promise.all([
+  const [allQuestions, baseOpts, dayNumber, carriedOver, config, turn] = await Promise.all([
     loadSchedulerQuestions(userId),
     schedulerOptions(userId),
     dayNumberFor(userId),
     force ? Promise.resolve([]) : carriedOverQuestionIds(userId, date, track),
     trackSettings(userId, track),
+    prisma.dailyPlan.count({ where: { userId, track, date: { lt: date } } }),
   ]);
 
   const alreadyToday = await questionIdsScheduledToday(userId, date, track);
@@ -427,6 +428,7 @@ export async function getOrCreateTodayPlan(userId: string, force = false, trackA
     ...baseOpts,
     track,
     customCategories: trackCategories,
+    turn,
     dailyMinutes: config.dailyMinutes,
     minMinutes: minutesFloorFor(config.dailyMinutes),
   };

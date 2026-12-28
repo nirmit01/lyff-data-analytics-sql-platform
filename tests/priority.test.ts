@@ -42,6 +42,7 @@ function fortnight(track: keyof typeof TRACK_CATEGORIES, dailyMinutes: number) {
       patternMastery: {},
       topicMastery: {},
       track,
+      turn: i,
     });
     for (const t of plan.tasks) solved.add(t.question.id);
     return plan.tasks.map((t) => t.question);
@@ -111,5 +112,53 @@ describe("the track's top topic", () => {
       .flat()
       .filter((q) => q.category === "SQL");
     expect(sql.some((q) => q.difficulty !== "Easy")).toBe(true);
+  });
+});
+
+describe("the hands-on tool slot", () => {
+  const TOOLS = ["Excel", "Power BI", "Tableau"];
+
+  it("gives Excel, Power BI and Tableau a turn every three days", () => {
+    for (const minutes of [90, 120, 150]) {
+      const days = fortnight("Data Analyst", minutes);
+      days.forEach((day, i) => {
+        expect(
+          day.map((q) => q.category),
+          `day ${i + 1} at ${minutes} minutes`,
+        ).toContain(TOOLS[i % 3]);
+      });
+    }
+  });
+
+  const options = {
+    dailyMinutes: 150,
+    minMinutes: 120,
+    difficultyMode: "balanced" as const,
+    targetCompanies: [],
+    today: new Date(2026, 7, 1),
+    patternMastery: {},
+    topicMastery: {},
+    track: "Data Analyst",
+  };
+  const categories = (questions: SchedulerQuestion[], more = {}) =>
+    generatePlan(questions, { ...options, ...more }).tasks.map((t) => t.question.category);
+
+  it("keeps Excel's turn when a Power BI question is carried over", () => {
+    const all = bank("Data Analyst", new Set());
+    const carried = all.find((q) => q.category === "Power BI")!;
+    const day = categories(all, { turn: 0, pinnedQuestionIds: [carried.id] });
+    expect(day).toContain("Power BI");
+    expect(day).toContain("Excel");
+  });
+
+  it("passes the turn on when a tool is switched off or finished", () => {
+    const all = bank("Data Analyst", new Set());
+    const withoutExcel = all.filter((q) => q.category !== "Excel");
+    const excelDone = all.map((q) => (q.category === "Excel" ? { ...q, status: "solved" } : q));
+    for (const questions of [withoutExcel, excelDone]) {
+      const day = categories(questions, { turn: 0 });
+      expect(day).not.toContain("Excel");
+      expect(day.some((c) => TOOLS.includes(c))).toBe(true);
+    }
   });
 });
