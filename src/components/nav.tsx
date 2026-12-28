@@ -31,26 +31,16 @@ export type NavUser = { id: string; email: string; name: string | null };
  */
 const DESTINATIONS: { href: string; label: string; icon: LucideIcon; owns: string[] }[] = [
   { href: "/today", label: "Today", icon: CalendarCheck, owns: ["/today"] },
-  { href: "/practice", label: "Practice", icon: Dumbbell, owns: ["/practice", "/bank", "/question"] },
-  {
-    href: "/progress",
-    label: "Progress",
-    icon: BarChart3,
-    owns: ["/progress", "/patterns", "/review", "/companies", "/deep-dive/progress"],
-  },
-  { href: "/deep-dive", label: "Library", icon: BookOpen, owns: ["/deep-dive"] },
+  { href: "/practice", label: "Practice", icon: Dumbbell, owns: ["/practice", "/bank", "/question", "/companies"] },
+  { href: "/progress", label: "Progress", icon: BarChart3, owns: ["/progress", "/patterns", "/review"] },
+  { href: "/library", label: "Library", icon: BookOpen, owns: ["/library"] },
 ];
 
 function activeHref(pathname: string): string | null {
-  // Longest prefix wins, so /deep-dive/progress is Progress rather than Library.
-  let best: { href: string; length: number } | null = null;
-  for (const d of DESTINATIONS) {
-    for (const prefix of d.owns) {
-      const hit = pathname === prefix || pathname.startsWith(`${prefix}/`);
-      if (hit && (!best || prefix.length > best.length)) best = { href: d.href, length: prefix.length };
-    }
-  }
-  return best?.href ?? null;
+  const owner = DESTINATIONS.find((d) =>
+    d.owns.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)),
+  );
+  return owner?.href ?? null;
 }
 
 const iconButton =

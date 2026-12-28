@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * raw HTML, there is no injection surface to sanitise.
  *
  * Supported: `## heading`, `**bold**`, `` `code` ``, `- bullet`, `1. numbered`,
- * GitHub-style pipe tables, and blank-line-separated paragraphs.
+ * GitHub-style pipe tables, `> quotes`, and blank-line-separated paragraphs.
  */
 
 type Props = { children?: string | null; className?: string };
@@ -50,11 +50,11 @@ function renderBlocks(src: string): React.ReactNode[] {
       }
       out.push(
         <div key={key++} className="overflow-x-auto">
-          <table className="w-full min-w-[22rem] border-collapse text-xs">
+          <table className="w-full min-w-[22rem] border-collapse text-[13px] leading-relaxed">
             <thead>
               <tr className="border-b border-border">
                 {header.map((h, n) => (
-                  <th key={n} className="px-2 py-1.5 text-left font-semibold">
+                  <th key={n} className="px-3 py-2 text-left font-semibold">
                     {inline(h)}
                   </th>
                 ))}
@@ -64,7 +64,7 @@ function renderBlocks(src: string): React.ReactNode[] {
               {rows.map((r, n) => (
                 <tr key={n} className="border-b border-border/60 last:border-0">
                   {r.map((cell, m) => (
-                    <td key={m} className="px-2 py-1.5 align-top text-muted-foreground">
+                    <td key={m} className="px-3 py-2 align-top">
                       {inline(cell)}
                     </td>
                   ))}
@@ -86,7 +86,7 @@ function renderBlocks(src: string): React.ReactNode[] {
           key={key++}
           className={cn(
             "font-semibold text-foreground",
-            level === 2 ? "mt-4 text-sm" : "mt-3 text-[13px]",
+            level === 2 ? "!mt-6 text-base" : "!mt-5 text-[15px]",
           )}
         >
           {inline(h[2])}
@@ -100,11 +100,26 @@ function renderBlocks(src: string): React.ReactNode[] {
     const boldOnly = /^\*\*(.+)\*\*$/.exec(line.trim());
     if (boldOnly) {
       out.push(
-        <p key={key++} className="mt-4 text-[13px] font-semibold text-foreground">
+        <p key={key++} className="!mt-6 text-[15px] font-semibold text-foreground">
           {boldOnly[1]}
         </p>,
       );
       i++;
+      continue;
+    }
+
+    // Quote: something to say out loud, or an example of phrasing.
+    if (/^\s*>/.test(line)) {
+      const quoted: string[] = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) {
+        quoted.push(lines[i].replace(/^\s*>\s?/, ""));
+        i++;
+      }
+      out.push(
+        <blockquote key={key++} className="space-y-3 border-l-2 border-primary/40 pl-4">
+          {renderBlocks(quoted.join("\n"))}
+        </blockquote>,
+      );
       continue;
     }
 
@@ -116,7 +131,7 @@ function renderBlocks(src: string): React.ReactNode[] {
         i++;
       }
       out.push(
-        <ul key={key++} className="ml-4 list-disc space-y-1.5 text-muted-foreground marker:text-border">
+        <ul key={key++} className="ml-5 list-disc space-y-1.5 marker:text-muted-foreground">
           {items.map((t, n) => (
             <li key={n}>{inline(t)}</li>
           ))}
@@ -133,7 +148,7 @@ function renderBlocks(src: string): React.ReactNode[] {
         i++;
       }
       out.push(
-        <ol key={key++} className="ml-4 list-decimal space-y-1.5 text-muted-foreground marker:text-border">
+        <ol key={key++} className="ml-5 list-decimal space-y-1.5 marker:text-muted-foreground">
           {items.map((t, n) => (
             <li key={n}>{inline(t)}</li>
           ))}
@@ -150,13 +165,14 @@ function renderBlocks(src: string): React.ReactNode[] {
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i]) &&
       !/^#{2,4}\s/.test(lines[i]) &&
+      !/^\s*>/.test(lines[i]) &&
       !lines[i].trim().startsWith("|")
     ) {
       para.push(lines[i]);
       i++;
     }
     out.push(
-      <p key={key++} className="text-muted-foreground">
+      <p key={key++}>
         {inline(para.join(" "))}
       </p>,
     );

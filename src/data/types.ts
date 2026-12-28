@@ -85,29 +85,6 @@ export const TRACK_CATEGORIES: Record<Track, Category[]> = {
   Custom: [],
 };
 
-/**
- * One accent colour per track, over the same neutral base.
- *
- * Deliberately not a full repaint. Neutral surfaces with a single strategic
- * accent are what keep cognitive load down — piling on bold colour increases
- * decision fatigue, which is the opposite of what a study tool wants. Changing
- * `--primary` alone re-themes every button, link, meter, active nav item and
- * focus ring in the app, because they all already resolve through it.
- *
- * Values are HSL triples, matching the format in globals.css.
- */
-export const TRACK_THEME: Record<Track, { primary: string; ring: string }> = {
-  // Blue: the existing default, and the calmest of the focused hues.
-  "Data Analyst": { primary: "217 91% 60%", ring: "217 91% 60%" },
-  // Green: the other colour consistently tied to concentration.
-  "Data Science": { primary: "160 74% 45%", ring: "160 74% 45%" },
-  // Amber, used only as an accent so it energises without dominating.
-  "Product Management": { primary: "38 92% 55%", ring: "38 92% 55%" },
-  "Business Analyst": { primary: "265 85% 68%", ring: "265 85% 68%" },
-  // Custom gets its own identity, since the whole point is that it is yours.
-  Custom: { primary: "292 84% 65%", ring: "292 84% 65%" },
-};
-
 export const TRACK_BLURB: Record<Track, string> = {
   "Data Analyst": "SQL, spreadsheets and BI tools, plus the statistics behind them.",
   "Data Science": "Machine learning, statistics, Python and the algorithms round.",

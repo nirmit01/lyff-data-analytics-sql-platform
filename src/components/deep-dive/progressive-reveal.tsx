@@ -1,17 +1,17 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button, Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
+import { Eye, Lightbulb } from "lucide-react";
+import { Button } from "@/components/ui";
 import { markDeepDiveRevealed } from "@/app/deep-dive-actions";
-import { Prose, CodeBlock } from "./prose";
+import { CodeBlock, Prose } from "./prose";
 import type { CodeBlock as CodeBlockType } from "@/data/deep-dive/types";
 
 /**
- * Question → Hint → Interview Answer → Detailed Explanation.
+ * Hint, then answer, each only when asked for.
  *
- * The staging is the point: reading the answer before you have tried to
- * structure one yourself is the fastest way to feel prepared without being
- * prepared. Nothing below the hint renders until it is asked for.
+ * The staging is the point: reading the answer before trying to structure one
+ * yourself is the fastest way to feel prepared without being prepared.
  */
 export function ProgressiveReveal({
   contentId,
@@ -34,86 +34,72 @@ export function ProgressiveReveal({
   const [showHint, setShowHint] = useState(false);
   const [showAnswer, setShowAnswer] = useState(alreadyRevealed);
   const [, startTransition] = useTransition();
+  const hasAnswer = Boolean(interviewAnswer || detailedExplanation);
 
-  function reveal() {
-    setShowAnswer(true);
-    // Fire and forget: the reveal flag is a convenience, not something worth
-    // blocking the UI on.
-    startTransition(() => {
-      void markDeepDiveRevealed(contentId);
-    });
+  function toggleAnswer() {
+    if (!showAnswer) {
+      // Not worth holding up the answer for.
+      startTransition(() => {
+        void markDeepDiveRevealed(contentId);
+      });
+    }
+    setShowAnswer(!showAnswer);
   }
 
   return (
     <div className="space-y-4">
-      {hint && (
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <CardTitle>💡 Hint</CardTitle>
-            {!showHint && (
-              <Button size="sm" variant="outline" onClick={() => setShowHint(true)}>
-                Show hint
-              </Button>
-            )}
-          </CardHeader>
-          {showHint && (
-            <CardContent>
-              <p className="animate-fade-in text-sm leading-relaxed text-muted-foreground">{hint}</p>
-            </CardContent>
-          )}
-        </Card>
+      {!showAnswer && (
+        <p className="text-sm text-muted-foreground">
+          Answer it out loud first, then compare.
+        </p>
       )}
+      <div className="flex flex-wrap gap-2">
+        {hint && (
+          <Button size="sm" variant="outline" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
+            <Lightbulb className="size-4" />
+            {showHint ? "Hide hint" : "Hint"}
+          </Button>
+        )}
+        {hasAnswer && (
+          <Button
+            size="sm"
+            variant={showAnswer ? "outline" : "default"}
+            aria-expanded={showAnswer}
+            onClick={toggleAnswer}
+          >
+            <Eye className="size-4" />
+            {showAnswer ? "Hide answer" : "Show answer"}
+          </Button>
+        )}
+      </div>
 
-      {!showAnswer && (interviewAnswer || detailedExplanation) && (
-        <div className="surface flex flex-col items-center gap-3 p-6 text-center">
-          <p className="max-w-md text-sm text-muted-foreground">
-            Try structuring an answer out loud before you reveal this one. The gap between what you
-            said and what you read is the part worth studying.
-          </p>
-          <Button onClick={reveal}>Reveal answer</Button>
-        </div>
+      {showHint && (
+        <p className="animate-fade-in rounded-md border border-medium/30 bg-medium/10 p-3 text-sm leading-relaxed">
+          {hint}
+        </p>
       )}
 
       {showAnswer && (
-        <div className="animate-fade-in space-y-4">
+        <div className="animate-fade-in space-y-6 border-t border-border pt-5">
           {interviewAnswer && (
-            <Card>
-              <CardHeader>
-                <CardTitle>✅ Interview answer</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  {answerIsOurs
-                    ? "Recommended preparation solution — written by us, not an official answer from the source."
-                    : "What you could say out loud, in about a minute."}
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">What to say</h2>
+              <p className="mt-2 whitespace-pre-wrap text-[15px] leading-7">{interviewAnswer}</p>
+              {answerIsOurs && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  This answer is ours, not an official one from the source.
                 </p>
-              </CardHeader>
-              <CardContent>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed">{interviewAnswer}</p>
-              </CardContent>
-            </Card>
+              )}
+            </section>
           )}
-
-          {code.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle>Formulas &amp; calculations</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {code.map((c, i) => (
-                  <CodeBlock key={i} lang={c.lang} label={c.label} code={c.code} />
-                ))}
-              </CardContent>
-            </Card>
-          )}
-
+          {code.map((c, i) => (
+            <CodeBlock key={i} lang={c.lang} label={c.label} code={c.code} />
+          ))}
           {detailedExplanation && (
-            <Card>
-              <CardHeader>
-                <CardTitle>📖 Detailed explanation</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Prose>{detailedExplanation}</Prose>
-              </CardContent>
-            </Card>
+            <section>
+              <h2 className="text-lg font-semibold tracking-tight">Why</h2>
+              <Prose className="mt-2 text-[15px] leading-7">{detailedExplanation}</Prose>
+            </section>
           )}
         </div>
       )}

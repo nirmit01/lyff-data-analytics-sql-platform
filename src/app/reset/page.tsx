@@ -1,9 +1,10 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { checkResetToken } from "@/lib/reset";
 import { ResetForm } from "@/components/reset-forms";
+import { AuthCard } from "@/components/auth-fields";
 import { AuthPage } from "@/components/auth-shell";
+import { LinkButton } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +23,11 @@ export default async function ResetPage({
   if (!check.valid) {
     return (
       <AuthPage>
-        <div className="mx-auto w-full max-w-sm text-center">
-          <div className="surface p-6">
-            <h1 className="text-xl font-semibold tracking-tight">Link not usable</h1>
-            <p className="mt-2 text-sm text-muted-foreground">{check.reason}</p>
-            <Link href="/forgot" className="mt-4 inline-block text-sm text-primary hover:underline">
-              Request a new link
-            </Link>
-          </div>
-        </div>
+        <AuthCard title="This link has stopped working" blurb={check.reason}>
+          <LinkButton href="/forgot" size="lg" className="mt-7 w-full">
+            Send me a new link
+          </LinkButton>
+        </AuthCard>
       </AuthPage>
     );
   }

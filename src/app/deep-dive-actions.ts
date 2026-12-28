@@ -17,7 +17,7 @@ const VALID: Status[] = ["NOT_STARTED", "ATTEMPTED", "SOLVED", "NEEDS_REVIEW"];
 
 async function ownedContent(id: string) {
   const exists = await prisma.deepDiveContent.findUnique({ where: { id }, select: { id: true } });
-  if (!exists) throw new Error("Unknown Deep Dive item");
+  if (!exists) throw new Error("Unknown library item");
   return exists.id;
 }
 
@@ -51,8 +51,8 @@ export async function setDeepDiveStatus(contentId: string, status: string) {
     },
   });
 
-  revalidatePath(`/deep-dive/content/${contentId}`);
-  revalidatePath("/deep-dive");
+  revalidatePath(`/library/content/${contentId}`);
+  revalidatePath("/library");
 }
 
 export async function toggleDeepDiveBookmark(contentId: string) {
@@ -70,8 +70,8 @@ export async function toggleDeepDiveBookmark(contentId: string) {
     update: { bookmarked: !existing?.bookmarked },
   });
 
-  revalidatePath(`/deep-dive/content/${contentId}`);
-  revalidatePath("/deep-dive/bookmarks");
+  revalidatePath(`/library/content/${contentId}`);
+  revalidatePath("/library/saved");
 }
 
 /**

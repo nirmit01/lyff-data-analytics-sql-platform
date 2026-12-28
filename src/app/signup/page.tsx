@@ -18,7 +18,7 @@ export default async function SignUpPage({
   const chosen = TRACKS.includes(track as Track) ? (track as Track) : undefined;
 
   return (
-    <AuthPage>
+    <AuthPage track={chosen}>
       <AuthForm mode="signup" track={chosen} />
     </AuthPage>
   );

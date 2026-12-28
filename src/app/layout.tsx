@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Bricolage_Grotesque, Inter } from "next/font/google";
 import { cookies } from "next/headers";
 import "./globals.css";
 import { Sidebar } from "@/components/nav";
@@ -7,15 +7,15 @@ import { SearchBar } from "@/components/search-bar";
 import { Toaster } from "@/components/ui";
 import { getCurrentUser } from "@/lib/auth";
 import { activeTrackFor } from "@/lib/plan-service";
-import { TRACK_THEME, type Track } from "@/data/types";
 import { cn } from "@/lib/utils";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
   title: "LYFF — Late Your Fate Forward",
   description:
-    "A daily, time-budgeted interview preparation system. Maximum preparation value per 150 minutes.",
+    "One set of interview questions a day, picked for your role, your time and your weak spots.",
 };
 
 /**
@@ -33,19 +33,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const theme = store.get("theme")?.value === "light" ? "light" : "dark";
 
   const activeTrack = user ? await activeTrackFor(user.id) : null;
-  // Overriding the two accent variables on <html> re-themes the whole app for
-  // the track you are preparing for, without touching the neutral surfaces.
-  const accent = activeTrack ? TRACK_THEME[activeTrack as Track] : undefined;
 
   return (
     <html
       lang="en"
-      className={cn(inter.variable, theme === "dark" ? "dark" : undefined)}
-      style={
-        accent
-          ? ({ "--primary": accent.primary, "--ring": accent.ring } as React.CSSProperties)
-          : undefined
-      }
+      className={cn(inter.variable, display.variable, theme === "dark" && "dark")}
+      // Themes the whole app for the track you are preparing for; see globals.css.
+      data-track={activeTrack ?? undefined}
       suppressHydrationWarning
     >
       <body>

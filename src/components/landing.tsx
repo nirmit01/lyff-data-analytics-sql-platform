@@ -1,331 +1,230 @@
 import Link from "next/link";
-import {
-  Flame,
-  BarChart3,
-  Brain,
-  Lightbulb,
-  ClipboardList,
-  SlidersHorizontal,
-  Timer,
-  CheckCircle2,
-  LineChart,
-  ArrowRight,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Check, Flame } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { TRACK_CATEGORIES, TRACKS, type Track } from "@/data/types";
+import { TRACK_BLURB, TRACK_CATEGORIES, TRACKS } from "@/data/types";
 import { cn } from "@/lib/utils";
-import { roughly } from "./auth-shell";
-import { ProductPreview } from "./product-preview";
+import { LandingHero } from "./landing-hero";
+import { TrackIcon } from "./track-icon";
+import { LinkButton } from "./ui";
 
-type TrackCard = {
-  name: Track;
-  tagline: string;
-  highlights: string;
-  icon: LucideIcon;
-  /** Tailwind classes for the icon tile and the hover ring. */
-  tile: string;
-  ring: string;
-};
-
-const CARDS: TrackCard[] = [
-  {
-    name: "Data Analyst",
-    tagline: "SQL, Excel, Power BI and Tableau, with the statistics behind the numbers.",
-    highlights: "SQL · Excel · Power BI · Tableau · Statistics · Root cause",
-    icon: BarChart3,
-    tile: "text-sky-400 border-sky-500/25 bg-sky-500/10",
-    ring: "hover:border-sky-500/50",
-  },
-  {
-    name: "Data Science",
-    tagline: "Machine learning and statistics, Python, and the algorithms round.",
-    highlights: "ML · Probability · Statistics · Python · DSA · SQL",
-    icon: Brain,
-    tile: "text-emerald-400 border-emerald-500/25 bg-emerald-500/10",
-    ring: "hover:border-emerald-500/50",
-  },
-  {
-    name: "Product Management",
-    tagline: "Product sense, metrics and root cause, plus strategy, execution and AI-product judgment.",
-    highlights: "Product sense · Metrics · Strategy · Execution · AI products · Estimation",
-    icon: Lightbulb,
-    tile: "text-amber-400 border-amber-500/25 bg-amber-500/10",
-    ring: "hover:border-amber-500/50",
-  },
-  {
-    name: "Business Analyst",
-    tagline: "Requirements and stakeholders, process modelling, UAT — plus the SQL you are tested on.",
-    highlights: "Requirements · Stakeholders · Process modelling · Agile · SQL · Excel",
-    icon: ClipboardList,
-    tile: "text-violet-400 border-violet-500/25 bg-violet-500/10",
-    ring: "hover:border-violet-500/50",
-  },
-];
-
+/**
+ * The signed-out front page.
+ *
+ * Choosing what you are preparing for is the first thing on it, and the thing
+ * beside it is a question you can answer, because being checked is easier to
+ * show than to describe.
+ */
 export async function Landing() {
-  const [byCategory, conceptTotal] = await Promise.all([
-    prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
-    prisma.deepDiveContent.count({ where: { contentType: "CONCEPT" } }),
-  ]);
-
+  const byCategory = await prisma.question.groupBy({
+    by: ["category"],
+    _count: { category: true },
+  });
   const counts = new Map(byCategory.map((c) => [c.category, c._count.category]));
-  const bankTotal = [...counts.values()].reduce((a, b) => a + b, 0);
-  const countFor = (t: Track) =>
-    TRACK_CATEGORIES[t].reduce((sum, c) => sum + (counts.get(c) ?? 0), 0);
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2">
+      <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+          <span className="flex items-center gap-2">
             <Flame className="size-5 text-medium" />
-            <div className="leading-tight">
-              <div className="text-sm font-semibold tracking-tight">LYFF</div>
-              <div className="hidden text-[11px] text-muted-foreground sm:block">
-                Late Your Fate Forward
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/signin"
-              className="rounded-md px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            >
+            <span className="text-sm font-semibold tracking-tight">LYFF</span>
+            <span className="hidden text-xs text-muted-foreground sm:inline">
+              Late Your Fate Forward
+            </span>
+          </span>
+          <span className="flex items-center gap-1">
+            <LinkButton variant="ghost" href="/signin">
               Sign in
-            </Link>
-            <Link
-              href="/signup"
-              className="rounded-md bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-            >
-              Get started
-            </Link>
-          </div>
+            </LinkButton>
+            <LinkButton href="/signup">Get started</LinkButton>
+          </span>
         </div>
       </header>
 
-      {/* ------------------------------------------------------------- hero */}
-      <section className="relative overflow-hidden border-b border-border">
-        <div
-          className="pointer-events-none absolute -left-40 -top-48 size-[36rem] rounded-full bg-primary/20 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -right-40 top-10 size-[28rem] rounded-full bg-easy/10 blur-3xl"
-          aria-hidden
-        />
-        <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-24">
-          <span className="inline-flex items-center gap-2 rounded-full border border-border bg-secondary/60 px-3 py-1 text-xs text-muted-foreground">
-            <Timer className="size-3.5" />
-            One finishable session a day
-          </span>
-          <div className="grid items-center gap-10 lg:grid-cols-[1.05fr_1fr]">
-            <div>
-              <h1 className="max-w-2xl text-4xl font-semibold leading-[1.08] tracking-tight sm:text-5xl">
-                Interview prep that plans your day for you.
-              </h1>
-              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground">
-                For data analysts, data scientists, product managers and business analysts. Pick
-                your track, say how long you have, and get one focused session a day built from
-                what you are weakest at.
-              </p>
-              <div className="mt-7 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/signup"
-                  className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-                >
-                  Choose your track
-                  <ArrowRight className="size-4" />
-                </Link>
-                <Link
-                  href="/signin"
-                  className="rounded-md border border-border px-5 py-2.5 text-sm font-medium transition-colors hover:bg-accent"
-                >
-                  Sign in
-                </Link>
-              </div>
-            </div>
-            <div className="flex justify-center lg:justify-end">
-              <ProductPreview />
-            </div>
+      <main>
+        <LandingHero />
+
+        <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+          <h2 className="text-3xl font-semibold tracking-tight">What makes LYFF different</h2>
+          <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <Point
+              title="It fits the time you have"
+              body="Say 90 minutes or three hours. The day's set is built to finish inside it."
+            >
+              <SessionStrip />
+            </Point>
+            <Point
+              title="Solved questions make room for new ones"
+              body="Get one right and it leaves your daily set. Miss one and it comes back until you have it."
+            >
+              <Rotation />
+            </Point>
+            <Point
+              title="Your answers get checked"
+              body="Queries run on a real database and numbers are marked for you. Open questions come with a full answer to compare against."
+            >
+              <Checked />
+            </Point>
+            <Point
+              title="Weak topics come first"
+              body="Every answer updates how well you know a topic, and that decides what tomorrow brings."
+            >
+              <Weakest />
+            </Point>
           </div>
+        </section>
 
-          <dl className="mt-10 grid max-w-2xl grid-cols-2 gap-6 sm:grid-cols-4">
-            <Stat value={roughly(bankTotal)} label="interview questions" />
-            <Stat value={roughly(conceptTotal)} label="concepts to read" />
-            <Stat value={String(TRACKS.length)} label="tracks, each with its own plan" />
-            <Stat value={String(counts.size)} label="skills covered end to end" />
-          </dl>
-        </div>
-      </section>
-
-      {/* ----------------------------------------------------------- tracks */}
-      <section id="tracks" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-        <h2 className="text-2xl font-semibold tracking-tight">Choose your track to begin</h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Each one keeps its own daily plan, its own progress and its own time budget — so you can
-          switch between them without losing anything. Topics overlap on purpose: SQL and
-          statistics are asked in nearly all of them.
-        </p>
-
-        <div className="mt-8 space-y-3">
-          {CARDS.map((card) => (
-            <TrackBar key={card.name} card={card} count={countFor(card.name)} />
-          ))}
-
-          {/* Custom track */}
-          <Link
-            href="/signup?track=Custom"
-            className="surface group flex flex-col gap-4 border-dashed p-5 transition-colors hover:border-primary/50 sm:flex-row sm:items-center"
-          >
-            <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary/60 text-muted-foreground">
-              <SlidersHorizontal className="size-5" />
+        <section className="border-t border-border bg-card/40">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:py-20">
+            <h2 className="text-3xl font-semibold tracking-tight">Five tracks, one account</h2>
+            <p className="mt-2 max-w-xl text-muted-foreground">
+              Each has its own daily set. Switch whenever you like; nothing is lost.
+            </p>
+            <div className="mt-8 divide-y divide-border border-y border-border">
+              {TRACKS.map((t) => {
+                const total = TRACK_CATEGORIES[t].reduce((n, c) => n + (counts.get(c) ?? 0), 0);
+                return (
+                  <Link
+                    key={t}
+                    href={`/signup?track=${encodeURIComponent(t)}`}
+                    data-track={t}
+                    className="group flex items-center gap-4 py-4"
+                  >
+                    <TrackIcon track={t} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-semibold group-hover:text-primary">{t}</span>
+                      <span className="block text-sm text-muted-foreground">{TRACK_BLURB[t]}</span>
+                    </span>
+                    {total > 0 && (
+                      <span className="hidden shrink-0 text-sm tabular-nums text-muted-foreground sm:block">
+                        {Math.floor(total / 50) * 50}+ questions
+                      </span>
+                    )}
+                    <ArrowRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
+                  </Link>
+                );
+              })}
             </div>
-            <div className="min-w-0 flex-1">
-              <h3 className="text-base font-semibold tracking-tight">Build your own</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Pick topics from any track and set your own budget. The scheduler treats it exactly
-                like the others.
-              </p>
-            </div>
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-primary">
-              Start custom
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-            </span>
-          </Link>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------- how it works */}
-      <section className="border-y border-border bg-card/30">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight">How a day works</h2>
-          <div className="mt-8 grid gap-8 md:grid-cols-3">
-            <Step
-              n={1}
-              icon={Timer}
-              title="A day is planned, not browsed"
-              body="Tell it how long you have. It fills that window with the highest-value questions for your track, ordered easy to hard, and refuses to overrun the budget."
-            />
-            <Step
-              n={2}
-              icon={CheckCircle2}
-              title="Answers are actually checked"
-              body="SQL runs against a real Postgres instance and is compared on result sets, so any correct query passes. Numeric answers are graded with tolerance."
-            />
-            <Step
-              n={3}
-              icon={LineChart}
-              title="Weakness decides tomorrow"
-              body="Every attempt moves a mastery score. Unsolved questions carry forward until you solve them; solved ones stop taking up a slot."
-            />
+            <LinkButton size="lg" href="/signup" className="mt-8">
+              Create your free account
+            </LinkButton>
           </div>
-        </div>
-      </section>
-
-      {/* -------------------------------------------------------------- cta */}
-      <section className="mx-auto max-w-6xl px-4 py-20 text-center sm:px-6">
-        <h2 className="text-3xl font-semibold tracking-tight">Know what to practise tomorrow.</h2>
-        <p className="mx-auto mt-3 max-w-md text-sm text-muted-foreground">
-          Free, and your first plan is built the moment you finish signing up.
-        </p>
-        <Link
-          href="/signup"
-          className="mt-7 inline-flex items-center gap-2 rounded-md bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          Create your account
-          <ArrowRight className="size-4" />
-        </Link>
-      </section>
+        </section>
+      </main>
 
       <footer className="border-t border-border">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-xs text-muted-foreground sm:px-6">
-          <span className="flex items-center gap-2">
-            <Flame className="size-3.5 text-medium" />
-            LYFF — Late Your Fate Forward
-          </span>
-          <span>Questions are restated in original wording and cite their sources.</span>
+          <span>LYFF, Late Your Fate Forward</span>
+          <span>Questions are restated in our own words, with their sources.</span>
         </div>
       </footer>
     </div>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Point({
+  title,
+  body,
+  children,
+}: {
+  title: string;
+  body: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div>
-      <dt className="text-3xl font-semibold tabular-nums">{value}</dt>
-      <dd className="mt-0.5 text-xs leading-tight text-muted-foreground">{label}</dd>
+    <div className="surface flex flex-col p-6">
+      <h3 className="text-lg font-semibold tracking-tight">{title}</h3>
+      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+      {/* A picture of the feature, not content of its own. */}
+      <div className="mt-6 flex flex-1 flex-col justify-end" aria-hidden>
+        {children}
+      </div>
     </div>
   );
 }
 
-/**
- * A track bar is the entry point, not a poster: clicking it starts sign-up with
- * that track already chosen, so the first plan you see is the one you asked for.
- */
-function TrackBar({ card, count }: { card: TrackCard; count: number }) {
-  const Icon = card.icon;
+function SessionStrip() {
+  const parts = [
+    { minutes: 10, done: true },
+    { minutes: 20, done: true },
+    { minutes: 15, done: false },
+    { minutes: 25, done: false },
+    { minutes: 20, done: false },
+  ];
   return (
-    <Link
-      href={`/signup?track=${encodeURIComponent(card.name)}`}
-      className={cn(
-        "surface group flex flex-col gap-4 p-5 transition-colors sm:flex-row sm:items-center",
-        card.ring,
-      )}
-    >
-      <div className={cn("flex size-12 shrink-0 items-center justify-center rounded-lg border", card.tile)}>
-        <Icon className="size-5" />
+    <>
+      <div className="flex gap-1">
+        {parts.map((p, i) => (
+          <span
+            key={i}
+            style={{ flexGrow: p.minutes }}
+            className={cn("h-2 basis-0 rounded-full", p.done ? "bg-easy" : "bg-muted-foreground/25")}
+          />
+        ))}
       </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-base font-semibold tracking-tight">{card.name}</h3>
-          <span className="rounded-md border border-easy/30 bg-easy/10 px-2 py-0.5 text-[11px] font-medium text-easy">
-            Daily plan ready
-          </span>
-        </div>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{card.tagline}</p>
-        <p className="mt-2 text-[11px] uppercase tracking-wide text-muted-foreground/70">
-          {card.highlights}
-        </p>
+      <div className="mt-2 flex justify-between text-xs tabular-nums text-muted-foreground">
+        <span>2 of 5 done</span>
+        <span>60 of 90 min left</span>
       </div>
-
-      <div className="flex shrink-0 items-center gap-5">
-        <div className="text-left sm:text-right">
-          <div className="text-2xl font-semibold tabular-nums">{count}</div>
-          <div className="text-[11px] text-muted-foreground">questions</div>
-        </div>
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-primary">
-          Start
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-        </span>
-      </div>
-    </Link>
+    </>
   );
 }
 
-function Step({
-  n,
-  icon: Icon,
-  title,
-  body,
-}: {
-  n: number;
-  icon: LucideIcon;
-  title: string;
-  body: string;
-}) {
+function Rotation() {
   return (
-    <div>
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-secondary/60">
-          <Icon className="size-4 text-primary" />
-        </span>
-        <span className="stat-label">Step {n}</span>
+    <div className="space-y-1.5 text-sm">
+      <p className="flex items-center gap-2 rounded-md border border-border px-3 py-2 text-muted-foreground">
+        <Check className="size-4 text-easy" />
+        <span className="flex-1 line-through">Median salary by department</span>
+        <span className="text-xs">solved</span>
+      </p>
+      <p className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-3 py-2">
+        <ArrowRight className="size-4 text-primary" />
+        <span className="flex-1">Second-highest order per customer</span>
+        <span className="text-xs text-muted-foreground">new tomorrow</span>
+      </p>
+    </div>
+  );
+}
+
+function Checked() {
+  const rows = [
+    ["Books", "412"],
+    ["Games", "388"],
+  ];
+  return (
+    <div className="overflow-hidden rounded-md border border-border text-sm">
+      <div className="flex items-center gap-2 bg-easy/10 px-3 py-2 font-medium text-easy">
+        <Check className="size-4" />
+        Correct. Your rows match.
       </div>
-      <h3 className="mt-3 text-sm font-semibold">{title}</h3>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{body}</p>
+      {rows.map(([name, n]) => (
+        <div key={name} className="flex justify-between border-t border-border px-3 py-1.5 font-mono text-xs">
+          <span>{name}</span>
+          <span className="tabular-nums">{n}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Weakest() {
+  const topics = [
+    { name: "Hypothesis testing", pct: 22 },
+    { name: "Joins", pct: 58 },
+    { name: "Pivot tables", pct: 86 },
+  ];
+  return (
+    <div className="space-y-2.5 text-sm">
+      {topics.map((t, i) => (
+        <div key={t.name} className="flex items-center gap-3">
+          <span className={cn("w-36 shrink-0", i > 0 && "text-muted-foreground")}>{t.name}</span>
+          <span className="h-2 flex-1 overflow-hidden rounded-full bg-secondary">
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${t.pct}%` }} />
+          </span>
+          <span className="w-10 text-right text-xs text-muted-foreground">{i === 0 ? "next" : ""}</span>
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,87 +1,81 @@
+import Link from "next/link";
 import { patternCoverage } from "@/lib/stats";
 import { ProgressTabs } from "@/components/progress-tabs";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { Meter } from "@/components/ui";
 import { requireUserPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-function barColor(v: number) {
-  if (v >= 70) return "bg-easy";
-  if (v >= 40) return "bg-medium";
-  if (v >= 15) return "bg-primary";
-  return "bg-hard";
-}
+type Row = { key: string; label: string; attempted: number; total: number };
 
-function Bar({ label, value, right }: { label: string; value: number; right: string }) {
-  const blocks = Math.round(value / 10);
+/** The coding round: which topics and techniques you have practised so far. */
+export default async function PatternsPage() {
+  const user = await requireUserPage("/patterns");
+  const { topics, patterns } = await patternCoverage(user.id);
+  const started = patterns.filter((p) => p.attempted > 0);
+  const untouched = patterns.filter((p) => p.attempted === 0);
+
   return (
-    <div className="flex items-center gap-3 py-1">
-      <span className="w-40 shrink-0 truncate text-sm">{label}</span>
-      <span className="hidden font-mono text-xs tracking-tight text-muted-foreground sm:inline">
-        {"█".repeat(blocks)}
-        {"░".repeat(10 - blocks)}
-      </span>
-      <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary sm:hidden">
-        <div className={cn("h-full rounded-full", barColor(value))} style={{ width: `${value}%` }} />
-      </div>
-      <span className="w-28 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{right}</span>
+    <div className="space-y-8">
+      <ProgressTabs active="/patterns" />
+
+      <section>
+        <h2 className="text-lg font-semibold tracking-tight">Coding topics</h2>
+        <p className="mb-3 mt-0.5 text-sm text-muted-foreground">
+          Questions tried in each. Open one to practise it.
+        </p>
+        <div className="grid gap-x-10 gap-y-1 sm:grid-cols-2">
+          {topics.map((t) => (
+            <Link
+              key={t.key}
+              href={`/bank/dsa?topic=${t.key}`}
+              className="group -mx-2 rounded-md px-2 py-2.5 hover:bg-accent"
+            >
+              <Line row={t} />
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2 className="text-lg font-semibold tracking-tight">Techniques you have used</h2>
+        <p className="mb-3 mt-0.5 text-sm text-muted-foreground">
+          Most coding questions are one of these in disguise. Weakest first.
+        </p>
+        {started.length > 0 ? (
+          <div className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+            {started.map((p) => (
+              <Line key={p.key} row={p} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm">None yet. They appear as you answer coding questions.</p>
+        )}
+        {untouched.length > 0 && (
+          <details className="mt-6">
+            <summary className="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
+              {untouched.length} you have not tried
+            </summary>
+            <p className="mt-3 text-sm leading-7 text-muted-foreground">
+              {untouched.map((p) => p.label).join(", ")}
+            </p>
+          </details>
+        )}
+      </section>
     </div>
   );
 }
 
-export default async function PatternsPage() {
-  const user = await requireUserPage("/patterns");
-  const { topics, patterns } = await patternCoverage(user.id);
-
+function Line({ row }: { row: Row }) {
   return (
-    <div className="space-y-6">
-      <ProgressTabs active="/patterns" />
-
-      <div>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          The scheduler prioritises patterns you are weak at, not just problems that are popular. A
-          topic sitting near zero here will keep surfacing until it moves.
-        </p>
+    <div>
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-medium group-hover:text-primary">{row.label}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">
+          {row.attempted} of {row.total}
+        </span>
       </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>DSA topics — mastery</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {topics.map((t) => (
-            <Bar
-              key={t.key}
-              label={t.label}
-              value={t.mastery}
-              right={`${t.mastery}% · ${t.attempted}/${t.total}`}
-            />
-          ))}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Reusable patterns — weakest first</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {patterns.map((p) => (
-            <Bar
-              key={p.key}
-              label={p.label}
-              value={p.mastery}
-              right={`${p.mastery}% · ${p.attempted}/${p.total}`}
-            />
-          ))}
-        </CardContent>
-      </Card>
-
-      <p className="text-xs text-muted-foreground">
-        Mastery counts unattempted questions as zero, so a low bar means either &ldquo;never
-        touched&rdquo; or &ldquo;touched and struggled&rdquo;. The attempted/total figure separates the
-        two.
-      </p>
+      <Meter value={(row.attempted / Math.max(1, row.total)) * 100} className="mt-1.5 h-1.5" />
     </div>
   );
 }

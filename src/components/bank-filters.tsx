@@ -17,11 +17,14 @@ const control =
  */
 export function BankFilters({
   path,
+  keep,
   filters,
   topics,
   statuses,
 }: {
   path: string;
+  /** Other query values to carry along, such as which tab is open. */
+  keep?: Record<string, string>;
   filters: Filters;
   topics: { slug: string; name: string }[];
   statuses: { value: string; label: string }[];
@@ -31,7 +34,7 @@ export function BankFilters({
 
   function apply(patch: Filters) {
     const params = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...filters, q, ...patch })) if (v) params.set(k, v);
+    for (const [k, v] of Object.entries({ ...keep, ...filters, q, ...patch })) if (v) params.set(k, v);
     const qs = params.toString();
     router.push(qs ? `${path}?${qs}` : path, { scroll: false });
   }

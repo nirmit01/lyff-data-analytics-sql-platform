@@ -1,120 +1,74 @@
 import Link from "next/link";
-import { Flame } from "lucide-react";
-import { prisma } from "@/lib/db";
-import { ProductPreview } from "./product-preview";
+import { Check, Flame } from "lucide-react";
+import { TRACK_BLURB, type Track } from "@/data/types";
+import { TrackIcon } from "./track-icon";
 
-/**
- * Wraps an auth page in the split screen, fetching its own counts.
- *
- * Auth pages render this themselves rather than the root layout doing it, so
- * that the landing page — which is also signed-out but a completely different
- * shape — is not forced into the same frame.
- */
-export async function AuthPage({ children }: { children: React.ReactNode }) {
-  const [questionCount, conceptCount] = await Promise.all([
-    prisma.question.count(),
-    prisma.deepDiveContent.count({ where: { contentType: "CONCEPT" } }),
-  ]);
-  return (
-    <AuthShell questionCount={questionCount} conceptCount={conceptCount}>
-      {children}
-    </AuthShell>
-  );
-}
-
-/**
- * Rounded down to a readable figure, so the copy stays true as content grows.
- *
- * The step scales with the number: flooring everything to hundreds turned 96
- * concepts into a very silly "0+".
- */
-export function roughly(n: number): string {
-  if (n < 20) return String(n);
-  const step = n >= 200 ? 100 : n >= 100 ? 50 : 10;
-  return `${Math.floor(n / step) * step}+`;
-}
-
-/**
- * What you get, stated as outcomes.
- *
- * The previous version sold by attacking the alternative — "stop collecting
- * questions", "an endless queue you never reach the end of" — which puts a
- * problem in the reader's head instead of a reason to sign up. It also led with
- * SQL grading, which made a five-track product read as a SQL tool.
- */
 const POINTS = [
-  "A plan built for the role you are interviewing for",
-  "Sized to the time you actually have that day",
-  "Answers checked for you, with worked explanations",
-  "Progress that decides what comes next",
+  { title: "One set a day", body: "Sized to the time you have, so you can finish it." },
+  { title: "Answers checked", body: "With a full explanation after every question." },
+  { title: "No repeats", body: "Solve a question and a new one takes its place." },
+  { title: "Weak topics first", body: "Tomorrow's set depends on how today went." },
 ];
 
-export function AuthShell({
-  children,
-  questionCount,
-  conceptCount,
-}: {
-  children: React.ReactNode;
-  questionCount: number;
-  conceptCount: number;
-}) {
+/**
+ * The frame around sign in, sign up and password reset.
+ *
+ * Each of those pages renders it itself rather than the root layout doing it,
+ * because the landing page is also signed out and a different shape entirely.
+ */
+export function AuthPage({ track, children }: { track?: Track; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen w-full">
-      <div className="relative hidden overflow-hidden border-r border-border bg-card/40 lg:flex lg:w-[52%] lg:flex-col lg:justify-between lg:p-12">
-        <div
-          className="pointer-events-none absolute -left-24 -top-32 size-[30rem] rounded-full bg-primary/20 blur-3xl"
-          aria-hidden
-        />
-        <div
-          className="pointer-events-none absolute -bottom-40 -right-20 size-96 rounded-full bg-easy/10 blur-3xl"
-          aria-hidden
-        />
+    <div data-track={track} className="flex min-h-screen w-full flex-col lg:flex-row">
+      <Link
+        href="/"
+        className="flex items-center gap-2 px-4 py-4 text-sm font-semibold tracking-tight lg:hidden"
+      >
+        <Flame className="size-5 text-medium" />
+        LYFF
+      </Link>
 
-        <Link href="/" className="relative flex items-center gap-2 hover:opacity-80">
+      <aside className="hidden border-r border-border bg-card lg:flex lg:w-[46%] lg:flex-col lg:p-12">
+        <Link href="/" className="flex items-center gap-2 text-sm font-semibold tracking-tight">
           <Flame className="size-5 text-medium" />
-          <span className="text-sm font-semibold tracking-tight">LYFF</span>
+          LYFF
         </Link>
 
-        <div className="relative">
-          <h1 className="max-w-md text-[2.6rem] font-semibold leading-[1.1] tracking-tight">
-            Interview prep that plans your day for you.
-          </h1>
-          <p className="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
-            For data analysts, data scientists, product managers and business analysts — one
-            focused session a day, built from what you are weakest at.
-          </p>
+        <div className="my-auto max-w-md py-10">
+          {track ? (
+            <>
+              <TrackIcon track={track} className="size-14 [&>svg]:size-7" />
+              <p className="mt-5 font-[family-name:var(--font-display)] text-4xl font-semibold leading-[1.1] tracking-tight">
+                {track === "Custom" ? "Your own track" : track}
+              </p>
+              <p className="mt-3 text-muted-foreground">{TRACK_BLURB[track]}</p>
+            </>
+          ) : (
+            <p className="font-[family-name:var(--font-display)] text-4xl font-semibold leading-[1.1] tracking-tight">
+              Know exactly what to practise today.
+            </p>
+          )}
 
-          <ul className="mt-6 space-y-2">
+          <ul className="mt-9 space-y-5">
             {POINTS.map((p) => (
-              <li key={p} className="flex items-start gap-2.5 text-sm text-muted-foreground">
-                <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
-                {p}
+              <li key={p.title} className="flex gap-3">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                  <Check className="size-3" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold">{p.title}</span>
+                  <span className="block text-sm text-muted-foreground">{p.body}</span>
+                </span>
               </li>
             ))}
           </ul>
-
-          <div className="mt-9">
-            <ProductPreview />
-          </div>
         </div>
 
-        <div className="relative flex gap-8 text-sm">
-          <div>
-            <div className="text-2xl font-semibold tabular-nums">{roughly(questionCount)}</div>
-            <div className="text-xs text-muted-foreground">interview questions</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold tabular-nums">{roughly(conceptCount)}</div>
-            <div className="text-xs text-muted-foreground">concepts to read</div>
-          </div>
-          <div>
-            <div className="text-2xl font-semibold tabular-nums">5</div>
-            <div className="text-xs text-muted-foreground">tracks, own plan each</div>
-          </div>
-        </div>
-      </div>
+        <p className="text-xs text-muted-foreground">Late Your Fate Forward</p>
+      </aside>
 
-      <main className="flex flex-1 items-center justify-center px-4 py-12">{children}</main>
+      <main className="flex flex-1 justify-center px-4 pb-12 pt-4 lg:items-center lg:py-12">
+        {children}
+      </main>
     </div>
   );
 }

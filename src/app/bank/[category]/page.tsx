@@ -2,15 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireUserPage } from "@/lib/auth";
-import { ArrowRight, Check } from "lucide-react";
-import { Badge, Button, Meter } from "@/components/ui";
+import { ArrowRight } from "lucide-react";
+import { Badge, LinkButton, Meter, PageHeader } from "@/components/ui";
 import { BankFilters } from "@/components/bank-filters";
+import { QuestionRow } from "@/components/question-row";
 import {
   CATEGORY_FROM_SLUG,
   DD_SECTION_FOR_CATEGORY,
   DIFFICULTY_CLASS,
   STATUS_LABEL,
-  cn,
 } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -76,39 +76,32 @@ export default async function BankPage({ params, searchParams }: Props) {
 
   return (
     <div className="space-y-5">
-      <div>
-        <Link href="/practice" className="text-sm text-muted-foreground hover:text-foreground">
-          ← Practice
-        </Link>
-        <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">{category}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              {solved} of {total} solved
-              {DD_SECTION_FOR_CATEGORY[category] && (
-                <>
-                  {" · "}
-                  <Link
-                    href={`/deep-dive/learn?topic=${DD_SECTION_FOR_CATEGORY[category]}`}
-                    className="text-primary hover:underline"
-                  >
-                    Learn the concepts first
-                  </Link>
-                </>
-              )}
-            </p>
-          </div>
-          {next && (
-            <Link href={`/question/${next.id}`}>
-              <Button>
-                Practise next
-                <ArrowRight className="size-4" />
-              </Button>
+      <PageHeader
+        title={category}
+        back={{ href: "/practice", label: "Practice" }}
+        action={
+          next && (
+            <LinkButton href={`/question/${next.id}`}>
+              Practise next
+              <ArrowRight className="size-4" />
+            </LinkButton>
+          )
+        }
+      >
+        {solved} of {total} solved
+        {DD_SECTION_FOR_CATEGORY[category] && (
+          <>
+            {" · "}
+            <Link
+              href={`/library/${DD_SECTION_FOR_CATEGORY[category]}`}
+              className="text-primary hover:underline"
+            >
+              Read the concepts first
             </Link>
-          )}
-        </div>
-        <Meter value={(solved / Math.max(1, total)) * 100} className="mt-3 h-1.5" />
-      </div>
+          </>
+        )}
+      </PageHeader>
+      <Meter value={(solved / Math.max(1, total)) * 100} className="h-1.5" />
 
       <BankFilters
         path={`/bank/${slug}`}
@@ -131,35 +124,17 @@ export default async function BankPage({ params, searchParams }: Props) {
         )}
         {filtered.map((q) => {
           const status = q.progress[0]?.status ?? "not_started";
-          const isSolved = SOLVED_STATUSES.has(status);
           return (
-            <Link
+            <QuestionRow
               key={q.id}
               href={`/question/${q.id}`}
-              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
+              title={q.title}
+              detail={`${q.topic.name} · ${q.estimatedMinutes} min`}
+              state={SOLVED_STATUSES.has(status) ? "done" : status === "not_started" ? "none" : "started"}
+              stateLabel={STATUS_LABEL[status]}
             >
-              <span
-                title={STATUS_LABEL[status]}
-                className={cn(
-                  "flex size-5 shrink-0 items-center justify-center rounded-full border",
-                  isSolved
-                    ? "border-easy/40 bg-easy/15 text-easy"
-                    : status === "not_started"
-                      ? "border-border"
-                      : "border-medium/60 bg-medium/15",
-                )}
-              >
-                {isSolved && <Check className="size-3" />}
-                <span className="sr-only">{STATUS_LABEL[status]}</span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{q.title}</span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {q.topic.name} · {q.estimatedMinutes} min
-                </span>
-              </span>
               <Badge className={DIFFICULTY_CLASS[q.difficulty]}>{q.difficulty}</Badge>
-            </Link>
+            </QuestionRow>
           );
         })}
       </div>

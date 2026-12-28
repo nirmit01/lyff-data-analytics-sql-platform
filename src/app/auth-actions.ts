@@ -91,7 +91,7 @@ export async function signUpAction(_prev: AuthState, formData: FormData): Promis
 
   await createSession(user.id);
   // New accounts pick their topics before they are handed a plan.
-  redirect("/welcome");
+  redirect(track ? `/welcome?track=${encodeURIComponent(track)}` : "/welcome");
 }
 
 /** Only same-site paths, so `next` cannot be used as an open redirect. */
