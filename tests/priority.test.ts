@@ -115,7 +115,7 @@ describe("the track's top topic", () => {
   });
 });
 
-describe("the hands-on tool slot", () => {
+describe("slots that take turns", () => {
   const TOOLS = ["Excel", "Power BI", "Tableau"];
 
   it("gives Excel, Power BI and Tableau a turn every three days", () => {
@@ -126,6 +126,19 @@ describe("the hands-on tool slot", () => {
           day.map((q) => q.category),
           `day ${i + 1} at ${minutes} minutes`,
         ).toContain(TOOLS[i % 3]);
+      });
+    }
+  });
+
+  it("alternates Root Cause and Guesstimate", () => {
+    // Not promised at 90 minutes: they rank low, so they are the first to give
+    // up their time when a day is that tight.
+    for (const minutes of [120, 150]) {
+      fortnight("Data Analyst", minutes).forEach((day, i) => {
+        expect(
+          day.map((q) => q.category),
+          `day ${i + 1} at ${minutes} minutes`,
+        ).toContain(["Root Cause", "Guesstimate"][i % 2]);
       });
     }
   });
@@ -149,6 +162,14 @@ describe("the hands-on tool slot", () => {
     const day = categories(all, { turn: 0, pinnedQuestionIds: [carried.id] });
     expect(day).toContain("Power BI");
     expect(day).toContain("Excel");
+  });
+
+  it("serves no Hard question on easy-first, whoever's turn it is", () => {
+    const all = bank("Data Analyst", new Set());
+    for (let turn = 0; turn < 6; turn++) {
+      const plan = generatePlan(all, { ...options, turn, difficultyMode: "easy-first" });
+      expect(plan.tasks.filter((t) => t.question.difficulty === "Hard")).toEqual([]);
+    }
   });
 
   it("passes the turn on when a tool is switched off or finished", () => {
