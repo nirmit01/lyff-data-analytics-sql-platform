@@ -12,6 +12,7 @@ import {
   DIFFICULTY_CLASS,
   STATUS_LABEL,
 } from "@/lib/utils";
+import { questionsVisibleTo } from "@/lib/retired";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export default async function BankPage({ params, searchParams }: Props) {
   const user = await requireUserPage(`/bank/${slug}`);
 
   const where = {
+    ...questionsVisibleTo(user.id),
     category,
     ...(filters.topic ? { topic: { slug: filters.topic } } : {}),
     ...(filters.difficulty ? { difficulty: filters.difficulty } : {}),
@@ -59,7 +61,7 @@ export default async function BankPage({ params, searchParams }: Props) {
       take: 400,
     }),
     prisma.topic.findMany({ where: { category }, orderBy: { weight: "desc" } }),
-    prisma.question.count({ where: { category } }),
+    prisma.question.count({ where: { ...questionsVisibleTo(user.id), category } }),
   ]);
 
   // Searched here rather than in the query: SQLite and Postgres disagree on

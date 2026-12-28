@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui";
 import { CATEGORY_ORDER, TRACK_CATEGORIES, type Track } from "@/data/types";
 import { requireUserPage } from "@/lib/auth";
 import { trackSettings } from "@/lib/plan-service";
+import { CURRENT_QUESTIONS } from "@/lib/retired";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function SettingsPage() {
     // whichever track was saved last.
     trackSettings(user.id, track),
     prisma.company.findMany({ select: { slug: true, name: true }, orderBy: { name: "asc" } }),
-    prisma.question.groupBy({ by: ["category"], _count: { category: true } }),
+    prisma.question.groupBy({ by: ["category"], where: CURRENT_QUESTIONS, _count: { category: true } }),
   ]);
 
   const stocked = new Set(grouped.map((g) => g.category));

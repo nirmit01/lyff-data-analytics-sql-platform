@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { searchAll } from "./search";
 import { SECTION_BY_SLUG, SECTIONS, type Domain } from "@/data/deep-dive/types";
+import { CURRENT_CONTENT } from "./retired";
 
 /**
  * Library queries.
@@ -83,7 +84,10 @@ const isReading = (contentType: string) =>
 /** Counts per topic, for the Library page and each topic's header. */
 export async function sectionSummaries(userId: string) {
   const [items, progress, twins] = await Promise.all([
-    prisma.deepDiveContent.findMany({ select: { id: true, section: true, contentType: true } }),
+    prisma.deepDiveContent.findMany({
+      where: CURRENT_CONTENT,
+      select: { id: true, section: true, contentType: true },
+    }),
     prisma.deepDiveProgress.findMany({ where: { userId }, select: { contentId: true, status: true } }),
     bankTwins(userId),
   ]);
@@ -127,6 +131,7 @@ export async function listContent(
   const [rows, twins] = await Promise.all([
     prisma.deepDiveContent.findMany({
       where: {
+        ...CURRENT_CONTENT,
         section,
         contentType: { in: types },
         ...(filters.category ? { category: filters.category } : {}),
@@ -185,7 +190,7 @@ export async function getContent(userId: string, id: string) {
   const relatedIds = parseArr(row.relatedIds);
   const related = relatedIds.length
     ? await prisma.deepDiveContent.findMany({
-        where: { id: { in: relatedIds } },
+        where: { AND: [CURRENT_CONTENT, { id: { in: relatedIds } }] },
         select: { id: true, title: true, contentType: true, section: true, difficulty: true },
       })
     : [];
@@ -193,7 +198,7 @@ export async function getContent(userId: string, id: string) {
   // Everything that points back at this item, so a concept lists its questions
   // even when only the question declared the link.
   const inbound = await prisma.deepDiveContent.findMany({
-    where: { relatedIds: { contains: `"${id}"` }, id: { not: id } },
+    where: { relatedIds: { contains: `"${id}"` }, AND: [CURRENT_CONTENT, { id: { not: id } }] },
     select: { id: true, title: true, contentType: true, section: true, difficulty: true },
     take: 40,
   });
@@ -224,6 +229,7 @@ export async function searchDeepDive(userId: string, term: string) {
   if (!term.trim()) return [];
   const [rows, twins] = await Promise.all([
     prisma.deepDiveContent.findMany({
+      where: CURRENT_CONTENT,
       select: {
         id: true,
         title: true,

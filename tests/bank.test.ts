@@ -1,3 +1,4 @@
+import { RETIRED_QUESTION_IDS } from "../src/data/retired";
 import { describe, expect, it } from "vitest";
 import { ALL_QUESTIONS, CATEGORY_CAPS, TOPICS, validateBank, type Category } from "../src/data";
 
@@ -35,21 +36,28 @@ describe("question bank integrity", () => {
      * single article behind it — those have no honest URL, and inventing one
      * would misrepresent where the question came from. They still have to name
      * the source and the exact citation, asserted above.
-     *
-     * Exercises written for this app cite nobody, so they say so and are left
-     * out of the ratio.
      */
     for (const q of ALL_QUESTIONS.filter((x) => !x.deepDiveId)) {
       expect(q.sourceUrl, q.id).toBeTruthy();
     }
 
-    const projected = ALL_QUESTIONS.filter(
-      (x) => x.deepDiveId && x.source !== "Written for this app",
-    );
+    const projected = ALL_QUESTIONS.filter((x) => x.deepDiveId);
     const linkable = projected.filter((q) => q.sourceUrl);
     // The great majority are published articles or repositories; only the
     // casebook and "recurring question" citations legitimately lack a link.
     expect(linkable.length / projected.length).toBeGreaterThan(0.8);
+  });
+
+  it("offers only questions that come from somewhere, never our own exercises", () => {
+    const own = ALL_QUESTIONS.filter((q) => q.source === "Written for this app");
+    expect(own.map((q) => q.id)).toEqual([]);
+  });
+
+  it("keeps retired questions out of the bank", () => {
+    // Listing a live question as retired would hide it from everyone.
+    const ids = new Set(ALL_QUESTIONS.map((q) => q.id));
+    expect(RETIRED_QUESTION_IDS.filter((id) => ids.has(id))).toEqual([]);
+    expect(new Set(RETIRED_QUESTION_IDS).size).toBe(42);
   });
 
   it("holds a month of the topics a track asks for most, at every difficulty", () => {

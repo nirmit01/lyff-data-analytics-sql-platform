@@ -7,6 +7,7 @@ import { SearchBar } from "@/components/search-bar";
 import { QuestionRow } from "@/components/question-row";
 import { Badge, EmptyState, PageHeader } from "@/components/ui";
 import { DD_TYPE_LABEL, DIFFICULTY_CLASS, STATUS_LABEL } from "@/lib/utils";
+import { questionsVisibleTo } from "@/lib/retired";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ export default async function SearchPage({
   const [bank, library] = ready
     ? await Promise.all([
         prisma.question.findMany({
+          where: questionsVisibleTo(user.id),
           select: {
             id: true,
             title: true,

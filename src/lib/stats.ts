@@ -10,6 +10,7 @@ import {
 import { coveragePct, readinessScore, rollUpMastery } from "./mastery";
 import { addDays, dateKey, startOfDay, userZone } from "./clock";
 import { loadMasteryMaps } from "./plan-service";
+import { questionsVisibleTo } from "./retired";
 
 export type CategoryProgress = {
   category: string;
@@ -22,6 +23,7 @@ export type CategoryProgress = {
 
 export async function categoryProgress(userId: string): Promise<CategoryProgress[]> {
   const rows = await prisma.question.findMany({
+    where: questionsVisibleTo(userId),
     select: {
       category: true,
       progress: {
