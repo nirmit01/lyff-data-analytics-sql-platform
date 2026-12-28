@@ -143,3 +143,15 @@ pre {
     scroll-behavior: auto !important;
   }
 }
+
+/* Full screen, from components/full-screen.tsx. Computers only: a phone has no
+   sidebar, and its tab bar is the only way around. */
+@media (min-width: 1024px) {
+  [data-focus="on"] [data-chrome] {
+    display: none;
+  }
+  [data-focus="on"] [data-page] {
+    max-width: 80rem;
+    padding-top: 0.5rem;
+  }
+}
