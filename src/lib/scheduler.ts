@@ -168,14 +168,22 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number; onLongDays
   // ML and Python each get their own slot. Sharing one, the shorter Python
   // questions won it whenever time was tight and ML went missing for days.
   "Data Science": [
-    { slot: { label: "ML", categories: ["ML"] }, count: 1 },
+    { slot: { label: "ML", categories: ["ML"] }, count: 1, onLongDays: 2 },
     { slot: { label: "Python", categories: ["Python"] }, count: 1 },
     { slot: { label: "DSA", categories: ["DSA"] }, count: 2 },
-    { slot: { label: "Probability/Statistics", categories: ["Probability", "Statistics"] }, count: 1 },
+    // Listed twice, so statistics has two turns to probability's one.
+    {
+      slot: {
+        label: "Probability/Statistics",
+        categories: ["Statistics", "Statistics", "Probability"],
+        takesTurns: true,
+      },
+      count: 1,
+    },
     { slot: { label: "SQL", categories: ["SQL"] }, count: 1 },
   ],
   "Product Management": [
-    { slot: { label: "Product Sense & Design", categories: ["Product"] }, count: 2 },
+    { slot: { label: "Product Sense & Design", categories: ["Product"] }, count: 2, onLongDays: 3 },
     { slot: { label: "Metrics & Root Cause", categories: ["Root Cause"] }, count: 1 },
     { slot: { label: "Estimation", categories: ["Guesstimate"] }, count: 1 },
     { slot: { label: "Experimentation", categories: ["Statistics"] }, count: 1 },
@@ -184,17 +192,42 @@ export const TRACK_SLOTS: Record<string, { slot: Slot; count: number; onLongDays
   // Requirements work leads, because that is the part of a BA loop no other
   // track prepares you for. SQL and Excel stay because every BA is tested on
   // them, and the reporting slot covers the BI tool the role actually uses.
+  // Long days add Excel rather than requirements work, whose 41 questions would
+  // be gone in a fortnight at three a day.
   "Business Analyst": [
     { slot: { label: "Requirements & Process", categories: ["Business Analysis"] }, count: 2 },
     { slot: { label: "SQL", categories: ["SQL"] }, count: 2 },
-    { slot: { label: "Excel", categories: ["Excel"] }, count: 1 },
-    { slot: { label: "Reporting & BI", categories: ["Power BI", "Tableau"] }, count: 1 },
-    { slot: { label: "Case & Root Cause", categories: ["Root Cause", "Statistics"] }, count: 1 },
+    { slot: { label: "Excel", categories: ["Excel"] }, count: 1, onLongDays: 2 },
+    {
+      slot: { label: "Reporting & BI", categories: ["Power BI", "Tableau"], takesTurns: true },
+      count: 1,
+    },
+    {
+      slot: { label: "Case & Root Cause", categories: ["Root Cause", "Statistics"], takesTurns: true },
+      count: 1,
+    },
   ],
 };
 
 /** From this many minutes a day, a slot uses its `onLongDays` count. */
 const LONG_DAY_MINUTES = 150;
+
+/**
+ * How many questions a slot has today.
+ *
+ * The long-day extra stops once only a fortnight's worth is left at the normal
+ * pace. Solved questions never come back, so spending the last of a small bank
+ * faster would leave the track without its main topic.
+ */
+function countFor(
+  s: { slot: Slot; count: number; onLongDays?: number },
+  questions: SchedulerQuestion[],
+  dailyMinutes: number,
+): number {
+  if (s.onLongDays === undefined || dailyMinutes < LONG_DAY_MINUTES) return s.count;
+  const left = questions.filter((q) => s.slot.categories.includes(q.category) && !isSolved(q)).length;
+  return left > s.count * 14 ? s.onLongDays : s.count;
+}
 
 /**
  * Drop questions another track already scheduled today.
@@ -440,7 +473,7 @@ export function resolveSlots(
       : (opts.track && TRACK_SLOTS[opts.track]) || DEFAULT_SLOTS;
   const plan: { slot: Slot; count: number }[] = shape.map((s) => ({
     slot: s.slot,
-    count: opts.dailyMinutes >= LONG_DAY_MINUTES ? (s.onLongDays ?? s.count) : s.count,
+    count: countFor(s, questions, opts.dailyMinutes),
   }));
 
   // Explicit user overrides win outright.
