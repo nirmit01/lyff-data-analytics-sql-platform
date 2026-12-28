@@ -128,7 +128,7 @@ export function gradeNumeric(input: string, spec: AnswerSpec): NumericGrade {
     return {
       correct: true,
       parsed: spec.value,
-      feedback: "Correct.",
+      feedback: "Your answer matches.",
       expected: spec.value,
       note: spec.note,
     };
@@ -150,7 +150,7 @@ export function gradeNumeric(input: string, spec: AnswerSpec): NumericGrade {
     return {
       correct: true,
       parsed,
-      feedback: spec.unit ? `Correct — ${fmt(parsed)} ${spec.unit}.` : "Correct.",
+      feedback: spec.unit ? `${fmt(parsed)} ${spec.unit}.` : "Your answer matches.",
       expected: spec.value,
       note: spec.note,
     };
